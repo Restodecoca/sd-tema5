@@ -1,0 +1,23 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Tool caches
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Runtime data (bancos e logs gerados pela demo/experimentos)
+dados/
+resultados/logs/
+resultados/tmp/
+
+# Metadados do Windows
+*:Zone.Identifier

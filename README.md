@@ -1,0 +1,174 @@
+# Tema 5 — Agregador de Preços de Farmácias
+
+Trabalho 1 da disciplina **Sistemas Distribuídos** (FACSI/UNIFESSPA), Grupo V.
+Aplicação cliente-servidor em Python que consulta **quatro farmácias independentes**
+via **sockets TCP**, executa as consultas de forma **sequencial ou concorrente com
+threads**, consolida os preços e identifica a melhor opção. Cada farmácia possui
+seu próprio banco **SQLite**.
+
+> Enunciado original convertido: [`data/TRABALHO EM grupo SD2026.md`](data/TRABALHO%20EM%20grupo%20SD2026.md)
+
+## Demonstração rápida
+
+```bash
+uv sync
+uv run sd-tema5 demo
+```
+
+O comando sobe **quatro processos de farmácia + um processo agregador**, executa
+consultas de exemplo e mostra preços, tempos, ranking de cesta e estatísticas.
+A demo imprime a porta efetiva do agregador; os exemplos abaixo usam 9106.
+Para deixar os serviços no ar e consultar manualmente em outro terminal:
+
+```bash
+uv run sd-tema5 demo --manter
+# em outro terminal:
+uv run sd-tema5 cliente --porta 9106 --produto dipirona --modo concorrente
+uv run sd-tema5 cliente --porta 9106 --produtos arroz feijao leite dipirona
+```
+
+## Execução manual (passo a passo)
+
+```bash
+# 1. Em quatro terminais separados, suba cada farmácia
+uv run sd-tema5 farmacia --identificador a --porta 9101
+uv run sd-tema5 farmacia --identificador b --porta 9102
+uv run sd-tema5 farmacia --identificador c --porta 9103
+uv run sd-tema5 farmacia --identificador d --porta 9104
+
+# 2. Em outro terminal, sobe o agregador (as fontes padrão são 9101..9104)
+uv run sd-tema5 agregador --porta 9000
+
+# 3. Consulta pelo cliente
+uv run sd-tema5 cliente --porta 9000 --produto dipirona
+uv run sd-tema5 cliente --porta 9000 --produto dipirona --modo sequencial
+uv run sd-tema5 cliente --porta 9000 --produtos arroz feijao leite dipirona
+uv run sd-tema5 cliente --porta 9000 --stats
+```
+
+O cliente também possui modo interativo (sem `--produto`/`--produtos`) e saída
+JSON com `--json`.
+
+## Experimentos e artefatos
+
+```bash
+uv run sd-tema5 experimentos
+```
+
+Gera:
+
+| Arquivo | Conteúdo |
+| --- | --- |
+| `resultados/experimentos.json` | dados brutos de todos os experimentos |
+| `resultados/tabelas.md` | tabelas Markdown |
+| `resultados/graficos/*.png` | gráficos de tempo, speedup e vazão |
+| `docs/experimentos.md` | relatório gerado com metodologia e discussão |
+
+Os cinco experimentos obrigatórios estão implementados: baseline sequencial,
+baseline concorrente, varredura de latência artificial, múltiplos clientes e
+indisponibilidade/timeout de uma fonte.
+
+## Arquitetura
+
+```text
+┌─────────────┐   TCP/JSON    ┌──────────────┐   TCP/JSON   ┌──────────────────┐
+│   Cliente   │ ────────────▶ │  Agregador   │ ───────────▶ │ Farmácia A SQLite│
+│  (CLI/web)  │ ◀──────────── │  (threads)   │ ◀─────────── │  porta 9101      │
+└─────────────┘               │              │              └──────────────────┘
+                              │  pool de     │ ───────────▶ ┌──────────────────┐
+                              │  conexões    │ ◀─────────── │ Farmácia B SQLite│
+                              │  + executor  │              └──────────────────┘
+                              │              │ ───────────▶ ┌──────────────────┐
+                              │              │ ◀─────────── │ Farmácia C SQLite│
+                              │              │              └──────────────────┘
+                              │              │ ───────────▶ ┌──────────────────┐
+                              │              │ ◀─────────── │ Farmácia D SQLite│
+                              └──────────────┘              └──────────────────┘
+```
+
+- **Cliente**: envia `consultar`/`comparar`, exibe tabelas e tempos.
+- **Agregador**: atende vários clientes, dispara uma thread por fonte em paralelo,
+  consolida preços, calcula ranking e trata falhas/timeouts.
+- **Farmácias**: processos independentes, cada uma com um banco SQLite e busca
+  FTS5 com prefixo. O servidor é multithread e atende múltiplas conexões.
+- **Protocolo**: JSON UTF-8 delimitado por nova linha, conexões persistentes,
+  timeout por requisição e respostas de erro padronizadas.
+
+## Estrutura modular
+
+| Módulo | Responsabilidade |
+| --- | --- |
+| `src/sd_tema5/protocolo.py` | enquadramento, `Conexao` TCP, timeouts, erros |
+| `src/sd_tema5/normalizacao.py` | normalização de texto (caixa, acentos, espaços) |
+| `src/sd_tema5/mensagens.py` | modelos Pydantic de requisição/resposta |
+| `src/sd_tema5/banco.py` | SQLite, FTS5, consultas somente leitura, `EXPLAIN` |
+| `src/sd_tema5/dados.py` | catálogo simulado e geração determinística dos bancos |
+| `src/sd_tema5/farmacia.py` | serviço TCP de uma farmácia (multithread) |
+| `src/sd_tema5/agregador.py` | serviço TCP do agregador, pool e concorrência |
+| `src/sd_tema5/cliente.py` | cliente do agregador e formatação dos resultados |
+| `src/sd_tema5/estatistica.py` | média/mediana/P95 e tabelas Markdown |
+| `src/sd_tema5/experimentos.py` | execução dos cinco experimentos |
+| `src/sd_tema5/graficos.py` | geração dos gráficos com Matplotlib |
+| `src/sd_tema5/demo.py` | orquestração dos processos da demonstração |
+| `src/sd_tema5/cli.py` | subcomandos `farmacia`, `agregador`, `cliente`, `demo`, `experimentos` |
+| `web/app.py` | frontend opcional em Streamlit |
+| `scripts/gerar_apresentacao.py` | geração reproduzível dos slides com python-pptx |
+
+## Requisitos do trabalho atendidos
+
+- [x] Comunicação real por sockets TCP (sem simulação).
+- [x] Agregador + pelo menos quatro serviços independentes em portas distintas.
+- [x] Consultas sequenciais e concorrentes com `threading`.
+- [x] Atendimento de múltiplos clientes simultâneos.
+- [x] Protocolo de aplicação documentado.
+- [x] Tratamento de erros, desconexões, timeouts e fonte indisponível.
+- [x] Registro de tempos por fonte e total.
+- [x] Consolidação, ordenação e identificação do menor preço.
+- [x] Comparação de cesta com ranking por farmácia (evolução do tema).
+- [x] Experimentos, tabelas, gráficos, relatório e apresentação.
+- [x] Testes automatizados, `mypy` e `pyright` sem erros.
+
+## Qualidade
+
+```bash
+uv run pytest -q          # 118 testes
+uv run mypy src tests     # strict, sem erros
+uv run pyright            # strict, sem erros
+uv run ruff check .       # lint/docstrings, sem erros
+```
+
+## Documentação
+
+- [`docs/requisitos.md`](docs/requisitos.md) — análise, atores, RF/RNF, critérios de aceitação.
+- [`docs/protocolo.md`](docs/protocolo.md) — protocolo de aplicação e exemplos.
+- [`docs/modelagem.md`](docs/modelagem.md) — casos de uso, arquitetura e sequência (Mermaid).
+- [`docs/experimentos.md`](docs/experimentos.md) — resultados gerados dos experimentos.
+- [`docs/relatorio.md`](docs/relatorio.md) — relatório técnico completo.
+- [`docs/guia-apresentacao.md`](docs/guia-apresentacao.md) — roteiro de 15–20 min e comandos.
+- [`docs/apresentacao.md`](docs/apresentacao.md) — conteúdo dos slides.
+- [`docs/apresentacao.pptx`](docs/apresentacao.pptx) — slides prontos (editáveis).
+- [`docs/apresentacao.pdf`](docs/apresentacao.pdf) — versão em PDF dos slides.
+
+## Frontend opcional (Streamlit)
+
+```bash
+uv sync --extra web
+uv run streamlit run web/app.py
+```
+
+O painel consome o agregador já em execução. A porta padrão é `9106`, usada
+pela demo; no modo manual (agregador em `9000`), ajuste a porta na barra lateral.
+A CLI continua sendo a interface principal exigida pelo trabalho; o frontend é
+um extra para a demonstração.
+
+## Dados simulados
+
+Quatro farmácias com 15 produtos cada (17 no catálogo, com duas ausências
+diferentes por farmácia), preços em centavos e variação determinística por
+produto. A cesta de demonstração (`arroz`, `feijao`, `leite`, `dipirona`) está
+disponível em todas as farmácias. O catálogo e a geração estão em
+`src/sd_tema5/dados.py`.
+
+## Integrantes — Grupo V
+
+Gabriel Silva · Anthony · Luan · Daniel · Isaque
