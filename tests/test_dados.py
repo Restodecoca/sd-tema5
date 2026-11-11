@@ -6,14 +6,16 @@ import pytest
 from sd_tema5.banco import BancoFarmacia
 from sd_tema5.dados import (
     CATALOGO,
+    CESTA_DEMO,
     FARMACIAS,
     farmacia_por_identificador,
     farmacia_por_nome,
     gerar_bancos,
     produtos_da_farmacia,
 )
+from sd_tema5.normalizacao import normalizar
 
-CHAVES_CESTA_BASICA = ("arroz", "feijao", "leite", "dipirona")
+CATEGORIAS_DE_FARMACIA = {"medicamentos", "saude", "higiene"}
 
 
 def test_quatro_farmacias_configuradas() -> None:
@@ -65,12 +67,23 @@ def test_cada_farmacia_e_mais_barata_em_algum_produto() -> None:
     assert vencedoras == {farmacia.identificador for farmacia in FARMACIAS}
 
 
-def test_cesta_basica_disponivel_em_todas_as_farmacias() -> None:
+def test_catalogo_contem_apenas_produtos_de_farmacia() -> None:
+    assert {produto.categoria for produto in CATALOGO} <= CATEGORIAS_DE_FARMACIA
+    assert {produto.categoria for produto in CATALOGO} == CATEGORIAS_DE_FARMACIA
+
+
+def test_cesta_demo_encontra_produto_em_todas_as_farmacias() -> None:
     for farmacia in FARMACIAS:
-        nomes = {produto.nome for produto in produtos_da_farmacia(farmacia)}
-        for chave in CHAVES_CESTA_BASICA:
-            produto = next(item for item in CATALOGO if item.chave == chave)
-            assert produto.nome in nomes
+        palavras = {
+            palavra
+            for produto in produtos_da_farmacia(farmacia)
+            for palavra in normalizar(produto.nome).split()
+        }
+        for termo in CESTA_DEMO:
+            assert any(palavra.startswith(normalizar(termo)) for palavra in palavras), (
+                farmacia.nome,
+                termo,
+            )
 
 
 def test_busca_farmacia_por_identificador() -> None:

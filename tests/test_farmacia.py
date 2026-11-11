@@ -136,3 +136,40 @@ def test_parar_servico_libera_porta(farmacia: ServicoFarmacia) -> None:
     farmacia.parar()
     with pytest.raises(OSError):
         Conexao.conectar("127.0.0.1", porta, timeout_s=0.2)
+
+
+def test_busca_aplica_ordenacao_e_filtros(farmacia: ServicoFarmacia) -> None:
+    por_nome = enviar(farmacia, {"op": "buscar", "produto": "arroz", "ordenar": "nome"})
+    assert [item["nome"] for item in resultados(por_nome)] == [
+        "Arroz Branco Tipo 1 5kg",
+        "Arroz Integral 1kg",
+    ]
+    por_estoque = enviar(farmacia, {"op": "buscar", "produto": "arroz", "ordenar": "estoque"})
+    assert [item["estoque"] for item in resultados(por_estoque)] == [12, 7]
+    vazio = enviar(farmacia, {"op": "buscar", "produto": "arroz", "categoria": "higiene"})
+    assert resultados(vazio) == []
+
+
+def test_criterio_invalido_retorna_erro_de_requisicao(farmacia: ServicoFarmacia) -> None:
+    resposta = enviar(farmacia, {"op": "buscar", "produto": "arroz", "ordenar": "cor"})
+    assert resposta["status"] == "erro"
+    assert resposta["codigo"] == "requisicao_invalida"
+
+
+def test_jitter_varia_a_latencia_de_cada_busca(tmp_path: Path) -> None:
+    caminho = tmp_path / "jitter.db"
+    criar_banco(caminho, produtos(), farmacia_nome="Farmácia Jitter")
+    servico = ServicoFarmacia(
+        ConfiguracaoFarmacia(caminho_banco=caminho, porta=0, latencia_ms=0.0, jitter_ms=40.0)
+    )
+    servico.iniciar()
+    try:
+        tempos = [
+            cast("float", enviar(servico, {"op": "buscar", "produto": "arroz"})["tempo_ms"])
+            for _ in range(20)
+        ]
+    finally:
+        servico.parar()
+    assert max(tempos) > 1.0  # alguma busca recebeu atraso positivo
+    assert max(tempos) < 200.0  # e o atraso fica limitado pelo jitter
+    assert len({round(tempo) for tempo in tempos}) > 1  # nem todas iguais

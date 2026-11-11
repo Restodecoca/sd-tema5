@@ -135,3 +135,60 @@ def test_plano_do_nome_usa_indice_da_chave(banco: BancoFarmacia) -> None:
         plano for plano in banco.explicar_consultas("arroz") if plano.nome == "nome_farmacia"
     )
     assert any("USING INDEX" in detalhe for detalhe in plano.detalhes)
+
+
+@pytest.fixture
+def banco_misto(tmp_path: Path) -> Iterator[BancoFarmacia]:
+    caminho = tmp_path / "misto.db"
+    criar_banco(
+        caminho,
+        [
+            ProdutoSeed("Sabonete Neutro 90g", "higiene", 299, 35),
+            ProdutoSeed("Sabonete Antisséptico 90g", "higiene", 450, 0),
+            ProdutoSeed("Sabonete Líquido 250ml", "higiene", 890, 12),
+            ProdutoSeed("Sabonete Medicinal 80g", "saude", 650, 4),
+        ],
+        farmacia_nome="Farmácia Mista",
+    )
+    banco = BancoFarmacia(caminho)
+    yield banco
+    banco.fechar()
+
+
+def test_ordenar_por_nome(banco_misto: BancoFarmacia) -> None:
+    nomes = [produto.nome for produto in banco_misto.buscar("sabonete", ordenar="nome")]
+    assert nomes == sorted(nomes)
+
+
+def test_ordenar_por_estoque_do_maior_para_o_menor(banco_misto: BancoFarmacia) -> None:
+    estoques = [produto.estoque for produto in banco_misto.buscar("sabonete", ordenar="estoque")]
+    assert estoques == [35, 12, 4, 0]
+
+
+def test_filtrar_por_categoria_ignora_caixa_e_acentos(banco_misto: BancoFarmacia) -> None:
+    higiene = banco_misto.buscar("sabonete", categoria="HIGIENE")
+    assert {produto.categoria for produto in higiene} == {"higiene"}
+    assert len(higiene) == 3
+    assert [produto.nome for produto in banco_misto.buscar("sabonete", categoria="saúde")] == [
+        "Sabonete Medicinal 80g"
+    ]
+
+
+def test_filtrar_somente_com_estoque(banco_misto: BancoFarmacia) -> None:
+    encontrados = banco_misto.buscar("sabonete", somente_estoque=True)
+    assert len(encontrados) == 3
+    assert all(produto.estoque > 0 for produto in encontrados)
+
+
+def test_filtros_sao_aplicados_antes_do_limite(banco_misto: BancoFarmacia) -> None:
+    # O mais barato (R$ 2,99) e o unico de higiene com estoque; sem estoque
+    # o segundo da lista de higiene por preco seria o item zerado.
+    encontrados = banco_misto.buscar(
+        "sabonete", categoria="higiene", somente_estoque=True, limite=2
+    )
+    assert [produto.preco_centavos for produto in encontrados] == [299, 890]
+
+
+def test_criterio_de_ordenacao_desconhecido_e_rejeitado(banco_misto: BancoFarmacia) -> None:
+    with pytest.raises(ValueError):
+        banco_misto.buscar("sabonete", ordenar="; DROP TABLE produtos")

@@ -14,8 +14,8 @@ import socket
 import socketserver
 import threading
 import time
-from collections.abc import Generator, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Generator, Sequence
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -33,6 +33,7 @@ from pydantic import (
 from sd_tema5.mensagens import (
     Comparar,
     Consultar,
+    Criterio,
     ErroRequisicao,
     Falha,
     ItemFonte,
@@ -58,6 +59,10 @@ logger = logging.getLogger(__name__)
 
 LIMITE_RESULTADOS = 500
 MAXIMO_TENTATIVAS_POOL = 2
+# Folga entre o timeout pedido e o prazo global da consulta concorrente: o prazo
+# de cada fonte vence primeiro (e traz a causa real); o global so protege contra
+# bloqueios fora dela, como a espera por uma conexao livre do pool.
+FOLGA_PRAZO_GLOBAL_S = 0.1
 
 
 class FonteConfig(BaseModel):
@@ -128,7 +133,8 @@ class PoolConexoes:
         with self._lock:
             if self._fechado:
                 raise RuntimeError("pool ja foi fechado")
-        self._limite.acquire()
+        if not self._limite.acquire(timeout=timeout_s):
+            raise TimeoutError("nenhuma conexao livre no pool dentro do prazo")
         try:
             with self._conexao_interna(timeout_s) as conexao:
                 yield conexao
@@ -165,16 +171,39 @@ class PoolConexoes:
         with self._lock:
             return self._fechado
 
-    def fechar(self) -> None:
-        """Fecha todas as conexoes livres do pool."""
-        with self._lock:
-            self._fechado = True
+    def descartar_ociosas(self) -> int:
+        """Fecha as conexoes livres e devolve quantas eram.
+
+        Quando uma fonte reinicia, todas as conexoes ociosas ficam obsoletas
+        de uma vez; descarta-las evita gastar as tentativas de cada consulta
+        em conexoes que sabidamente nao funcionam.
+        """
+        descartadas = 0
         while True:
             try:
                 conexao = self._livres.get_nowait()
             except queue.Empty:
-                break
+                return descartadas
             conexao.fechar()
+            descartadas += 1
+
+    def fechar(self) -> None:
+        """Fecha todas as conexoes livres do pool."""
+        with self._lock:
+            self._fechado = True
+        self.descartar_ociosas()
+
+
+@dataclass(frozen=True, slots=True)
+class _Pedido:
+    """Parametros de uma consulta repassados a cada fonte."""
+
+    produtos: Sequence[str]
+    quantidades: Sequence[int]
+    timeout_s: float
+    ordenar: Criterio
+    categoria: str | None
+    somente_estoque: bool
 
 
 @dataclass(slots=True)
@@ -269,6 +298,9 @@ class ServicoAgregador:
                 modo=requisicao.modo,
                 timeout_s=requisicao.timeout_s,
                 op="consultar",
+                ordenar=requisicao.ordenar,
+                categoria=requisicao.categoria,
+                somente_estoque=requisicao.somente_estoque,
             )
         if isinstance(requisicao, Comparar):
             return self.consultar(
@@ -276,6 +308,10 @@ class ServicoAgregador:
                 modo=requisicao.modo,
                 timeout_s=requisicao.timeout_s,
                 op="comparar",
+                quantidades=requisicao.quantidades,
+                ordenar=requisicao.ordenar,
+                categoria=requisicao.categoria,
+                somente_estoque=requisicao.somente_estoque,
             )
         if isinstance(requisicao, Stats):
             return self.estatisticas()
@@ -291,30 +327,41 @@ class ServicoAgregador:
         modo: Modo,
         timeout_s: float,
         op: Literal["consultar", "comparar"] = "consultar",
+        quantidades: Sequence[int] | None = None,
+        ordenar: Criterio = "preco",
+        categoria: str | None = None,
+        somente_estoque: bool = False,
     ) -> RespostaConsulta:
         """Consulta as fontes no modo escolhido e consolida os resultados.
 
         ``op`` apenas rotula a resposta (``consultar`` ou ``comparar``); o
         ranking e o melhor preco por item so sao calculados em ``comparar``.
+        ``quantidades`` (uma por produto, padrao 1) pondera o total do ranking;
+        ``ordenar``, ``categoria`` e ``somente_estoque`` moldam a lista de
+        resultados. No modo concorrente, uma fonte que nao responde ate o prazo
+        vira falha ``timeout`` e a resposta parcial das demais e devolvida.
         """
+        pedido = _Pedido(
+            produtos=produtos,
+            quantidades=list(quantidades) if quantidades is not None else [1] * len(produtos),
+            timeout_s=timeout_s,
+            ordenar=ordenar,
+            categoria=categoria,
+            somente_estoque=somente_estoque,
+        )
         inicio = time.perf_counter()
         if modo == "sequencial":
             processadas = [
-                self._consultar_fonte(fonte, produtos, timeout_s)
-                for fonte in self._configuracao.fontes
+                self._consultar_fonte(fonte, pedido) for fonte in self._configuracao.fontes
             ]
         else:
-            futuros = [
-                self._executor.submit(self._consultar_fonte, fonte, produtos, timeout_s)
-                for fonte in self._configuracao.fontes
-            ]
-            processadas = [futuro.result() for futuro in futuros]
+            processadas = self._consultar_concorrente(pedido, inicio)
         total_ms = max(0.0, (time.perf_counter() - inicio) * 1000.0)
 
         falhas = [p.falha for p in processadas if p.falha is not None]
-        resultados = [item for p in processadas for item in p.itens]
-        resultados.sort(key=lambda item: (item.preco_centavos, item.nome, item.fonte))
-        resultados = resultados[:LIMITE_RESULTADOS]
+        todos = [item for p in processadas for item in p.itens]
+        melhor = min(todos, key=_chave_preco, default=None)
+        resultados = sorted(todos, key=_CHAVES_ORDEM[ordenar])[:LIMITE_RESULTADOS]
         tempos_por_fonte = {p.fonte.nome: p.tempo_ms for p in processadas}
         tempos = Tempos(
             total_ms=total_ms,
@@ -328,7 +375,7 @@ class ServicoAgregador:
             modo=modo,
             produtos=list(produtos),
             resultados=resultados,
-            melhor=resultados[0] if resultados else None,
+            melhor=melhor,
             por_fonte=[
                 ResultadoFonte(
                     fonte=p.fonte.nome,
@@ -345,6 +392,33 @@ class ServicoAgregador:
         )
         self._registrar(modo, op, len(falhas))
         return resposta
+
+    def _consultar_concorrente(self, pedido: _Pedido, inicio: float) -> list[_Processada]:
+        """Dispara uma tarefa por fonte e espera ate o prazo global da consulta."""
+        fontes = self._configuracao.fontes
+        futuros = [self._executor.submit(self._consultar_fonte, fonte, pedido) for fonte in fontes]
+        wait(futuros, timeout=pedido.timeout_s + FOLGA_PRAZO_GLOBAL_S)
+        processadas: list[_Processada] = []
+        for fonte, futuro in zip(fontes, futuros, strict=True):
+            if futuro.done():
+                processadas.append(futuro.result())
+                continue
+            futuro.cancel()
+            decorrido_ms = max(0.0, (time.perf_counter() - inicio) * 1000.0)
+            logger.warning("prazo global esgotado para a fonte %s", fonte.nome)
+            processadas.append(
+                _Processada(
+                    fonte=fonte,
+                    ok=False,
+                    tempo_ms=decorrido_ms,
+                    falha=Falha(
+                        fonte=fonte.nome,
+                        tipo="timeout",
+                        erro="timeout: a fonte nao respondeu dentro do prazo da consulta",
+                    ),
+                )
+            )
+        return processadas
 
     def estatisticas(self) -> RespostaStats:
         """Devolve contadores de uso, modos, falhas e reuso do pool."""
@@ -389,15 +463,10 @@ class ServicoAgregador:
                 self._pools[fonte.nome] = pool
             return pool
 
-    def _consultar_fonte(
-        self,
-        fonte: FonteConfig,
-        produtos: Sequence[str],
-        timeout_s: float,
-    ) -> _Processada:
+    def _consultar_fonte(self, fonte: FonteConfig, pedido: _Pedido) -> _Processada:
         inicio = time.perf_counter()
         try:
-            respostas = self._buscar_em_todas_as_consultas(fonte, produtos, timeout_s)
+            respostas = self._buscar_em_todas_as_consultas(fonte, pedido)
         except Exception as exc:  # noqa: BLE001 - falha de uma fonte vira dado do resultado
             tipo, mensagem = _classificar_erro(exc)
             logger.warning("falha na fonte %s (%s): %s", fonte.nome, tipo, mensagem)
@@ -410,7 +479,9 @@ class ServicoAgregador:
 
         itens: list[ResultadoConsolidado] = []
         resumo: list[ItemFonte] = []
-        for consulta, resposta in zip(produtos, respostas, strict=True):
+        for consulta, quantidade, resposta in zip(
+            pedido.produtos, pedido.quantidades, respostas, strict=True
+        ):
             for produto in resposta.resultados:
                 itens.append(
                     ResultadoConsolidado(
@@ -432,6 +503,7 @@ class ServicoAgregador:
                         consulta=consulta,
                         nome=melhor.nome,
                         preco_centavos=melhor.preco_centavos,
+                        quantidade=quantidade,
                     )
                 )
         return _Processada(
@@ -445,48 +517,62 @@ class ServicoAgregador:
     def _buscar_em_todas_as_consultas(
         self,
         fonte: FonteConfig,
-        produtos: Sequence[str],
-        timeout_s: float,
+        pedido: _Pedido,
     ) -> list[RespostaBusca]:
         prazo: float | None = None
 
         def buscar(conexao: Conexao) -> list[RespostaBusca]:
             nonlocal prazo
             if prazo is None:
-                prazo = time.monotonic() + timeout_s
+                prazo = time.monotonic() + pedido.timeout_s
             respostas: list[RespostaBusca] = []
-            for produto in produtos:
+            for produto in pedido.produtos:
                 restante = prazo - time.monotonic()
                 if restante <= 0:
                     raise TimeoutError("prazo da fonte esgotado")
                 conexao.ajustar_timeout(restante)
-                respostas.append(self._buscar_um(conexao, produto, prazo))
+                respostas.append(self._buscar_um(conexao, produto, pedido, prazo))
             return respostas
 
         if not self._configuracao.usar_pool:
-            with Conexao.conectar(fonte.host, fonte.porta, timeout_s=timeout_s) as conexao:
+            with Conexao.conectar(fonte.host, fonte.porta, timeout_s=pedido.timeout_s) as conexao:
                 return buscar(conexao)
 
         pool = self._pool(fonte)
         ultimo: BaseException | None = None
         for tentativa in range(MAXIMO_TENTATIVAS_POOL):
             try:
-                with pool.conexao(timeout_s) as conexao:
+                with pool.conexao(pedido.timeout_s) as conexao:
                     return buscar(conexao)
             except TimeoutError:
                 raise
             except (ConexaoEncerrada, ConnectionError, OSError) as exc:
                 ultimo = exc
                 if tentativa + 1 < MAXIMO_TENTATIVAS_POOL:
-                    logger.info("reciclando conexao com %s: %s", fonte.nome, exc)
+                    descartadas = pool.descartar_ociosas()
+                    logger.info(
+                        "reciclando conexao com %s (%d ociosas descartadas): %s",
+                        fonte.nome,
+                        descartadas,
+                        exc,
+                    )
                     continue
                 raise
         assert ultimo is not None
         raise ultimo
 
     @staticmethod
-    def _buscar_um(conexao: Conexao, produto: str, deadline: float) -> RespostaBusca:
-        conexao.enviar({"op": "buscar", "produto": produto})
+    def _buscar_um(
+        conexao: Conexao, produto: str, pedido: _Pedido, deadline: float
+    ) -> RespostaBusca:
+        mensagem: dict[str, object] = {"op": "buscar", "produto": produto}
+        if pedido.ordenar != "preco":
+            mensagem["ordenar"] = pedido.ordenar
+        if pedido.categoria is not None:
+            mensagem["categoria"] = pedido.categoria
+        if pedido.somente_estoque:
+            mensagem["somente_estoque"] = True
+        conexao.enviar(mensagem)
         bruto = conexao.receber(deadline=deadline)
         if bruto.get("status") == "erro":
             raise _ErroServico(str(bruto.get("erro", "erro na farmacia")))
@@ -511,7 +597,9 @@ class ServicoAgregador:
             ranking.append(
                 RankingFonte(
                     fonte=processada.fonte.nome,
-                    total_centavos=sum(item.preco_centavos for item in processada.resumo),
+                    total_centavos=sum(
+                        item.preco_centavos * item.quantidade for item in processada.resumo
+                    ),
                     completo=not faltantes,
                     itens_faltantes=faltantes,
                 )
@@ -527,23 +615,43 @@ class ServicoAgregador:
         melhores: list[MelhorItem] = []
         for produto in produtos:
             candidatos = [
-                (item.preco_centavos, item.nome, processada.fonte.nome)
+                (item.preco_centavos, item.nome, processada.fonte.nome, item.quantidade)
                 for processada in processadas
                 if processada.ok
                 for item in processada.resumo
                 if item.consulta == produto
             ]
             if candidatos:
-                preco, nome, fonte = min(candidatos)
+                preco, nome, fonte, quantidade = min(candidatos)
                 melhores.append(
                     MelhorItem(
                         consulta=produto,
                         fonte=fonte,
                         nome=nome,
                         preco_centavos=preco,
+                        quantidade=quantidade,
                     )
                 )
         return melhores
+
+
+def _chave_preco(item: ResultadoConsolidado) -> tuple[int, str, str]:
+    return item.preco_centavos, item.nome, item.fonte
+
+
+def _chave_nome(item: ResultadoConsolidado) -> tuple[str, int, str]:
+    return item.nome, item.preco_centavos, item.fonte
+
+
+def _chave_estoque(item: ResultadoConsolidado) -> tuple[int, int, str, str]:
+    return -item.estoque, item.preco_centavos, item.nome, item.fonte
+
+
+_CHAVES_ORDEM: dict[Criterio, Callable[[ResultadoConsolidado], tuple[int | str, ...]]] = {
+    "preco": _chave_preco,
+    "nome": _chave_nome,
+    "estoque": _chave_estoque,
+}
 
 
 def _classificar_erro(exc: BaseException) -> tuple[TipoFalha, str]:

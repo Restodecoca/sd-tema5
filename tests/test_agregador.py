@@ -1,3 +1,4 @@
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import cast
 
@@ -7,8 +8,10 @@ from pydantic import ValidationError
 from sd_tema5.agregador import (
     ConfiguracaoAgregador,
     FonteConfig,
+    ServicoAgregador,
 )
-from sd_tema5.dados import FARMACIAS
+from sd_tema5.dados import CESTA_DEMO, FARMACIAS
+from sd_tema5.farmacia import ConfiguracaoFarmacia, ServicoFarmacia
 from sd_tema5.protocolo import Conexao
 from tests.apoio import Infra
 
@@ -108,13 +111,13 @@ def test_comparacao_de_lista_gera_ranking(infra: Infra) -> None:
         infra,
         {
             "op": "comparar",
-            "produtos": ["arroz", "feijao", "leite", "dipirona"],
+            "produtos": list(CESTA_DEMO),
             "modo": "concorrente",
         },
     )
     assert resposta["status"] == "ok"
     assert resposta["op"] == "comparar"
-    assert resposta["produtos"] == ["arroz", "feijao", "leite", "dipirona"]
+    assert resposta["produtos"] == list(CESTA_DEMO)
 
     ranking = lista(resposta, "ranking")
     assert len(ranking) == 4
@@ -125,22 +128,17 @@ def test_comparacao_de_lista_gera_ranking(infra: Infra) -> None:
 
     melhor_por_item = lista(resposta, "melhor_por_item")
     assert len(melhor_por_item) == 4
-    assert {item["consulta"] for item in melhor_por_item} == {
-        "arroz",
-        "feijao",
-        "leite",
-        "dipirona",
-    }
+    assert {item["consulta"] for item in melhor_por_item} == set(CESTA_DEMO)
 
 
 def test_comparacao_marca_fonte_incompleta(infra: Infra) -> None:
     resposta = enviar(
         infra,
-        {"op": "comparar", "produtos": ["cafe", "dipirona"], "modo": "concorrente"},
+        {"op": "comparar", "produtos": ["desodorante", "dipirona"], "modo": "concorrente"},
     )
     ranking = {cast("str", item["fonte"]): item for item in lista(resposta, "ranking")}
     incompleta = next(item for item in ranking.values() if item["completo"] is False)
-    assert incompleta["itens_faltantes"] == ["cafe"]
+    assert incompleta["itens_faltantes"] == ["desodorante"]
     assert incompleta["fonte"] == "Drogaria Bem-Estar"
     assert all(
         item["completo"] is False
@@ -190,8 +188,8 @@ def test_ping_e_estatisticas(infra: Infra) -> None:
     antes = enviar(infra, {"op": "stats"})
     assert antes["consultas"] == 0
 
-    consultar(infra, "arroz")
-    consultar(infra, "feijao")
+    consultar(infra, "paracetamol")
+    consultar(infra, "soro")
     depois = enviar(infra, {"op": "stats"})
     assert depois["consultas"] == 2
     assert depois["modo_concorrente"] == 2
@@ -200,7 +198,7 @@ def test_ping_e_estatisticas(infra: Infra) -> None:
 
 
 def test_estatisticas_contam_comparacoes(infra: Infra) -> None:
-    enviar(infra, {"op": "comparar", "produtos": ["arroz", "feijao"]})
+    enviar(infra, {"op": "comparar", "produtos": ["paracetamol", "soro"]})
     stats = enviar(infra, {"op": "stats"})
     assert stats["comparacoes"] == 1
     assert stats["consultas"] == 1
@@ -242,7 +240,7 @@ def test_timeout_limita_o_prazo_total_por_fonte(infra: Infra) -> None:
         infra,
         {
             "op": "comparar",
-            "produtos": ["dipirona", "arroz"],
+            "produtos": ["dipirona", "soro"],
             "timeout_s": 0.2,
         },
     )
@@ -252,9 +250,7 @@ def test_timeout_limita_o_prazo_total_por_fonte(infra: Infra) -> None:
 
 
 def test_comparacao_com_itens_repetidos_soma_as_unidades(infra: Infra) -> None:
-    simples = enviar(
-        infra, {"op": "comparar", "produtos": ["dipirona"], "modo": "concorrente"}
-    )
+    simples = enviar(infra, {"op": "comparar", "produtos": ["dipirona"], "modo": "concorrente"})
     dupla = enviar(
         infra,
         {"op": "comparar", "produtos": ["dipirona", "dipirona"], "modo": "concorrente"},
@@ -265,3 +261,121 @@ def test_comparacao_com_itens_repetidos_soma_as_unidades(infra: Infra) -> None:
     total_simples = cast("int", ranking_simples[fonte])
     total_dupla = cast("int", ranking_dupla[fonte])
     assert total_dupla == 2 * total_simples
+
+
+def test_pool_se_recupera_quando_a_fonte_volta_com_varias_conexoes_ociosas(
+    infra: Infra,
+) -> None:
+    """Conexoes ociosas ficam obsoletas quando a fonte reinicia; nenhuma deve causar falha."""
+    for farmacia in infra.farmacias.values():
+        farmacia.latencia_ms = 80.0
+    # Clientes simultaneos obrigam o pool de cada fonte a abrir varias conexoes.
+    with ThreadPoolExecutor(max_workers=6) as executor:
+        for futuro in [executor.submit(consultar, infra, "dipirona") for _ in range(6)]:
+            futuro.result()
+    for farmacia in infra.farmacias.values():
+        farmacia.latencia_ms = 0.0
+
+    antiga = infra.farmacias["d"]
+    configuracao = ConfiguracaoFarmacia(
+        nome=antiga.nome,
+        caminho_banco=antiga.caminho_banco,
+        porta=antiga.endereco[1],
+    )
+    antiga.parar()
+    nova = ServicoFarmacia(configuracao)
+    nova.iniciar()
+    infra.farmacias["d"] = nova
+
+    resposta = consultar(infra, "dipirona")
+    assert lista(resposta, "falhas") == []
+    assert len(lista(resposta, "resultados")) == 4
+
+
+def test_consulta_ordenada_por_estoque_mantem_o_menor_preco_em_melhor(infra: Infra) -> None:
+    resposta = enviar(
+        infra,
+        {"op": "consultar", "produto": "protetor", "ordenar": "estoque", "modo": "concorrente"},
+    )
+    estoques = [cast("int", item["estoque"]) for item in lista(resposta, "resultados")]
+    assert estoques == sorted(estoques, reverse=True)
+    precos = [cast("int", item["preco_centavos"]) for item in lista(resposta, "resultados")]
+    melhor = cast("dict[str, object]", resposta["melhor"])
+    assert melhor["preco_centavos"] == min(precos)
+
+
+def test_consulta_ordenada_por_nome(infra: Infra) -> None:
+    resposta = enviar(infra, {"op": "consultar", "produto": "escova", "ordenar": "nome"})
+    nomes = [cast("str", item["nome"]) for item in lista(resposta, "resultados")]
+    assert nomes == sorted(nomes)
+
+
+def test_filtro_de_categoria_chega_as_farmacias(infra: Infra) -> None:
+    higiene = enviar(infra, {"op": "consultar", "produto": "protetor", "categoria": "higiene"})
+    assert len(lista(higiene, "resultados")) == 4
+    medicamentos = enviar(
+        infra, {"op": "consultar", "produto": "protetor", "categoria": "medicamentos"}
+    )
+    assert lista(medicamentos, "resultados") == []
+    assert medicamentos["melhor"] is None
+    assert lista(medicamentos, "falhas") == []
+
+
+def test_quantidades_ponderam_o_total_do_ranking(infra: Infra) -> None:
+    unitaria = enviar(infra, {"op": "comparar", "produtos": ["dipirona", "soro"]})
+    ponderada = enviar(
+        infra, {"op": "comparar", "produtos": ["dipirona", "soro"], "quantidades": [3, 2]}
+    )
+    primeira_fonte = lista(unitaria, "por_fonte")[0]
+    itens = cast("list[dict[str, object]]", primeira_fonte["itens"])
+    precos = {cast("str", item["consulta"]): cast("int", item["preco_centavos"]) for item in itens}
+    fonte = cast("str", primeira_fonte["fonte"])
+    total = {
+        cast("str", item["fonte"]): cast("int", item["total_centavos"])
+        for item in lista(ponderada, "ranking")
+    }
+    assert total[fonte] == 3 * precos["dipirona"] + 2 * precos["soro"]
+    quantidades = {
+        cast("str", item["consulta"]): item["quantidade"]
+        for item in lista(ponderada, "melhor_por_item")
+    }
+    assert quantidades == {"dipirona": 3, "soro": 2}
+
+
+def test_quantidades_de_tamanho_errado_sao_rejeitadas(infra: Infra) -> None:
+    resposta = enviar(
+        infra, {"op": "comparar", "produtos": ["dipirona", "soro"], "quantidades": [1]}
+    )
+    assert resposta["status"] == "erro"
+    assert resposta["codigo"] == "requisicao_invalida"
+
+
+def test_prazo_global_devolve_timeout_quando_o_pool_esta_esgotado(infra: Infra) -> None:
+    """Sem conexao livre no pool, a consulta nao espera alem do proprio timeout."""
+    for farmacia in infra.farmacias.values():
+        farmacia.latencia_ms = 1500.0
+    fontes = [
+        FonteConfig(nome=f.nome, porta=infra.farmacias[f.identificador].endereco[1])
+        for f in FARMACIAS
+    ]
+    agregador = ServicoAgregador(ConfiguracaoAgregador(porta=0, fontes=fontes, pool_maximo=1))
+    agregador.iniciar()
+    try:
+        ocupante = ThreadPoolExecutor(max_workers=1)
+        longa = ocupante.submit(
+            agregador.consultar, ["dipirona"], modo="concorrente", timeout_s=5.0
+        )
+        time.sleep(0.15)  # a consulta longa ja ocupa a unica conexao de cada fonte
+
+        inicio = time.perf_counter()
+        curta = agregador.consultar(["dipirona"], modo="concorrente", timeout_s=0.2)
+        decorrido = time.perf_counter() - inicio
+
+        assert curta.resultados == []
+        assert {falha.tipo for falha in curta.falhas} == {"timeout"}
+        assert len(curta.falhas) == 4
+        assert decorrido < 0.6
+        assert len(longa.result(timeout=10.0).resultados) == 4
+        ocupante.shutdown()
+    finally:
+        agregador.parar()

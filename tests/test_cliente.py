@@ -12,6 +12,7 @@ from sd_tema5.cliente import (
     formatar_moeda,
     formatar_stats,
 )
+from sd_tema5.dados import CESTA_DEMO
 from sd_tema5.mensagens import (
     Falha,
     ItemFonte,
@@ -100,12 +101,12 @@ def resposta_comparacao() -> RespostaConsulta:
     resultados = [
         resultado("Drogaria Popular", 469),
         resultado("Farmácia Saúde", 529),
-        resultado("Drogaria Popular", 700, "Feijão Carioca 1kg"),
+        resultado("Drogaria Popular", 700, "Soro Fisiológico 0,9% 500ml"),
     ]
     return RespostaConsulta(
         op="comparar",
         modo="concorrente",
-        produtos=["dipirona", "feijao"],
+        produtos=["dipirona", "soro"],
         resultados=resultados,
         melhor=resultados[0],
         por_fonte=[],
@@ -122,7 +123,7 @@ def resposta_comparacao() -> RespostaConsulta:
                 fonte="Farmácia Saúde",
                 total_centavos=1200,
                 completo=False,
-                itens_faltantes=["feijao"],
+                itens_faltantes=["soro"],
             ),
         ],
         melhor_por_item=[
@@ -133,9 +134,9 @@ def resposta_comparacao() -> RespostaConsulta:
                 preco_centavos=469,
             ),
             MelhorItem(
-                consulta="feijao",
+                consulta="soro",
                 fonte="Drogaria Popular",
-                nome="Feijão Carioca 1kg",
+                nome="Soro Fisiológico 0,9% 500ml",
                 preco_centavos=700,
             ),
         ],
@@ -150,7 +151,7 @@ def test_formatar_comparacao_mostra_ranking() -> None:
     assert "completo" in texto
     assert "incompleto" in texto
     assert "Melhor opção por item" in texto
-    assert "feijao" in texto
+    assert "soro" in texto
 
 
 def test_formatar_stats() -> None:
@@ -181,7 +182,7 @@ def test_cliente_consulta_agregador_real(infra: Infra) -> None:
         assert len(resposta.resultados) == 4
         assert resposta.melhor is not None
 
-        comparacao = cliente.comparar(["arroz", "feijao", "leite", "dipirona"])
+        comparacao = cliente.comparar(list(CESTA_DEMO))
         assert comparacao.ranking is not None
         assert len(comparacao.ranking) == 4
 

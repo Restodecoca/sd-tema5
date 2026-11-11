@@ -69,25 +69,25 @@ tolerância a falhas.
 ## Slide 5 — Casos de uso
 
 - **UC01** Consultar preço de um produto
-- **UC02** Comparar uma cesta
-- **UC03/UC04** Consultar nos modos sequencial/concorrente
-- **UC05/UC06** Tratar farmácia indisponível/lenta
+- **UC02** Comparar uma cesta (`«include»` UC01)
+- **UC03/UC04** Consultar nos modos sequencial/concorrente (`«extend»` do UC01)
+- **UC05/UC06** Tratar farmácia indisponível/lenta (`«extend»` do UC01)
 - **UC07** Consultar estatísticas
 - **UC08** Demonstrar com processos independentes
 
-```mermaid
-flowchart LR
-    U([Usuário]) --> UC01(Consultar produto)
-    U --> UC02(Comparar cesta)
-    U --> UC03(Modo sequencial)
-    U --> UC04(Modo concorrente)
-    UC01 -.-> UC05(Tratar falha)
-    UC04 -.-> UC06(Timeout)
-```
 
 ---
 
-## Slide 6 — Arquitetura
+## Slide 6 — Diagrama UML de casos de uso
+
+![Diagrama de casos de uso UML](diagramas/casos-de-uso.png)
+
+**Fala:** atores (Usuário, Apresentador, Serviço de Farmácia como ator
+secundário); UC02 inclui UC01; modos, falha e timeout são extensões do UC01.
+
+---
+
+## Slide 7 — Arquitetura
 
 ```text
 Cliente ──TCP/JSON──▶ Agregador ──TCP/JSON──▶ Farmácia A (SQLite)
@@ -106,7 +106,7 @@ Cliente ──TCP/JSON──▶ Agregador ──TCP/JSON──▶ Farmácia A (S
 
 ---
 
-## Slide 7 — Protocolo de aplicação
+## Slide 8 — Protocolo de aplicação
 
 - TCP + **JSON UTF-8 por linha** (uma mensagem por `\n`).
 - Conexões **persistentes** (keep-alive) e limite de 1 MiB.
@@ -124,7 +124,7 @@ Documentação completa: `docs/protocolo.md`.
 
 ---
 
-## Slide 8 — Concorrência e decisões
+## Slide 9 — Concorrência e decisões
 
 - Uma **thread por cliente** no servidor (ThreadingTCPServer).
 - **ThreadPoolExecutor compartilhado** para consultar as fontes.
@@ -138,14 +138,14 @@ reutiliza conexões sem cachear resultados.
 
 ---
 
-## Slide 9 — Demonstração
+## Slide 10 — Demonstração
 
 ```bash
 uv run sd-tema5 demo --manter
 
 uv run sd-tema5 cliente --porta 9106 --produto dipirona --modo concorrente
 uv run sd-tema5 cliente --porta 9106 --produto dipirona --modo sequencial
-uv run sd-tema5 cliente --porta 9106 --produtos arroz feijao leite dipirona
+uv run sd-tema5 cliente --porta 9106 --produtos dipirona paracetamol protetor escova
 uv run sd-tema5 cliente --porta 9106 --stats
 ```
 
@@ -153,61 +153,109 @@ Observar: tabela ordenada, menor preço, tempos, ganho, ranking da cesta e pool.
 
 ---
 
-## Slide 10 — Experimentos 1 e 2 (sem latência)
+## Slide 11 — Experimentos 1 e 2 (sem latência)
 
 | Modo | n | Média (ms) | Mediana (ms) | P95 (ms) |
 | --- | --- | --- | --- | --- |
-| Sequencial | 15 | 3,08 | 2,61 | 6,26 |
-| Concorrente | 15 | 2,78 | 2,74 | 3,36 |
+| Sequencial | 15 | 0,62 | 0,61 | 0,83 |
+| Concorrente | 15 | 0,44 | 0,45 | 0,53 |
 
-- Sem latência, os tempos são praticamente equivalentes (3,08 ms vs 2,78 ms).
+- Sem latência, as consultas levam menos de 1 ms e a diferença absoluta é mínima (0,19 ms).
 - A concorrência compensa quando as fontes têm latência independente.
 
 ---
 
-## Slide 11 — Experimento 3 (latência artificial)
+## Slide 12 — Experimento 3 (latência artificial)
 
 | Latência | Sequencial | Concorrente | Speedup |
 | --- | --- | --- | --- |
-| 25 ms | 105,02 ms | 27,89 ms | 3,77× |
-| 50 ms | 204,23 ms | 52,56 ms | 3,89× |
-| 100 ms | 403,99 ms | 102,44 ms | 3,94× |
-| 200 ms | 803,80 ms | 202,61 ms | **3,97×** |
+| 25 ms | 101,98 ms | 25,90 ms | 3,94× |
+| 50 ms | 201,96 ms | 50,77 ms | 3,98× |
+| 100 ms | 402,28 ms | 101,19 ms | 3,98× |
+| 200 ms | 802,04 ms | 200,78 ms | **3,99×** |
 
 ![Tempo médio por latência](../resultados/graficos/tempo_vs_latencia.png)
 
 ---
 
-## Slide 12 — Experimento 4 (múltiplos clientes)
+## Slide 13 — Experimento 4 (múltiplos clientes)
 
 | Clientes | Vazão (qps) | Latência média | P95 | Erros |
 | --- | --- | --- | --- | --- |
-| 1 | 18,7 | 53,29 ms | 53,74 ms | 0 |
-| 4 | 66,4 | 58,18 ms | 83,68 ms | 0 |
-| 8 | 100,0 | 70,89 ms | 145,93 ms | 0 |
-| 16 | **141,0** | 100,78 ms | 233,71 ms | 0 |
+| 1 | 19,5 ± 0,3 | 51,39 ms | 52,72 ms | 0 |
+| 4 | 77,4 ± 0,8 | 51,59 ms | 52,23 ms | 0 |
+| 8 | 152,3 ± 2,1 | 52,06 ms | 54,41 ms | 0 |
+| 16 | 290,6 ± 6,8 | 53,72 ms | 57,82 ms | 0 |
+| 32 | 309,8 ± 3,4 | 97,16 ms | 108,27 ms | 0 |
+| 64 | 313,1 ± 3,8 | 188,52 ms | 204,84 ms | 0 |
 
 ![Vazão com múltiplos clientes](../resultados/graficos/throughput_clientes.png)
 
+- Vazão sobe até 16 clientes e **estabiliza em ~313 qps**: o executor (64 threads ÷ 4 fontes) comporta 16 consultas simultâneas; acima disso, fila.
+
 ---
 
-## Slide 13 — Experimento 5 (falhas)
+## Slide 14 — Experimento 5 (falhas)
 
-| Cenário | Resultados | Falhas | Tipo | Tempo |
-| --- | --- | --- | --- | --- |
-| Fonte lenta (timeout 200 ms) | 3 | 1 | timeout | 201,82 ms |
-| Fonte recuperada | 4 | 0 | — | 2,75 ms |
-| Fonte desligada | 3 | 1 | conexão | 3,17 ms |
+| Cenário | Resultados | Falhas | Tipo | Detectada | Tempo |
+| --- | --- | --- | --- | --- | --- |
+| Fonte lenta (D com 1500 ms, timeout de 200 ms) | 3 | 1 | timeout | 202 ms | 202,53 ms |
+| Referência (4 fontes saudáveis) | 4 | 0 | — | — | 400,73 ms |
+| Fonte D morta (SIGKILL) aos 100 ms, durante a consulta | 3 | 1 | conexão | 102 ms | 400,68 ms |
+| Nova consulta, fonte D ainda fora do ar | 3 | 1 | conexão | 0 ms | 400,62 ms |
+| Fonte D reiniciada | 4 | 0 | — | — | 401,44 ms |
 
 - A resposta continua `ok` com resultados parciais.
-- O agregador informa a fonte e o tipo da falha.
-- O pool descarta conexões quebradas e se recupera.
+- A fonte morta com `SIGKILL` **durante** a consulta é percebida em ~102 ms (socket fechado), sem esperar o timeout.
+- O pool descarta conexões quebradas **e as ociosas da mesma fonte**; com a fonte reiniciada, a consulta seguinte volta a ter 4 resultados.
+
+![Quando cada falha é percebida](../resultados/graficos/falhas_deteccao.png)
 
 ---
 
-## Slide 14 — Qualidade e entregáveis
+## Slide 15 — Experimentos 6 e 7 (latências diferentes e pool)
 
-- **118 testes** automatizados (unitários + integração com sockets).
+- Latências Farmácia Saúde 30 ms, Drogaria Popular 80 ms, Farmácia Central 150 ms, Drogaria Bem-Estar 300 ms; jitter de ±10 ms.
+- Sequencial: 563,57 ± 6,93 ms (soma = 560). Concorrente: 301,32 ± 2,84 ms (máximo = 300). Speedup 1,87× (teórico 1,87×).
+
+| Pool | Sequencial | Concorrente | Conexões abertas |
+| --- | --- | --- | --- |
+| Com | 0,99 ms | 0,67 ms | 4 |
+| Sem | 3,40 ms | 1,46 ms | 264 |
+
+![Latências heterogêneas](../resultados/graficos/latencias_heterogeneas.png)
+
+---
+
+## Slide 16 — Experimento 8 (saturação do executor)
+
+| Threads | Vazão (qps) | Limite teórico |
+| --- | --- | --- |
+| 4 | 19,8 | 20 |
+| 8 | 39,5 | 40 |
+| 16 | 79,0 | 80 |
+| 32 | 157,0 | 160 |
+| 64 | 292,9 | 320 |
+
+- Cada consulta usa uma thread por farmácia: vazão ≤ threads ÷ (4 × 50 ms).
+- Dobrar as threads dobra a vazão (16 clientes em ciclo fechado).
+
+![Saturação do executor](../resultados/graficos/saturacao_executor.png)
+
+---
+
+## Slide 17 — Além do enunciado
+
+- **Ordenação** por preço (padrão), nome ou estoque; `melhor` continua sendo o menor preço.
+- **Filtros** por categoria e só com estoque, aplicados no SQL antes do `LIMIT`.
+- **Cesta com quantidades**: `dipirona:3 soro:2` pondera o total por farmácia.
+- **Resposta parcial**: prazo global por consulta; o pool descarta conexões obsoletas após a fonte reiniciar.
+
+---
+
+## Slide 18 — Qualidade e entregáveis
+
+- **152 testes** automatizados (unitários + integração com sockets).
 - `mypy` strict, `pyright` strict e `ruff` sem erros.
 - Código modular com docstrings públicas.
 - Documentação: requisitos, protocolo, modelagem, experimentos, relatório.
@@ -216,10 +264,10 @@ Observar: tabela ordenada, menor preço, tempos, ganho, ranking da cesta e pool.
 
 ---
 
-## Slide 15 — Conclusão
+## Slide 19 — Conclusão
 
 - Quatro farmácias independentes via TCP real.
-- Concorrência com threads reduz o tempo em até **3,97×** com latência.
+- Concorrência com threads reduz o tempo em até **3,99×** com latência.
 - O sistema atende múltiplos clientes e tolera falhas parciais.
 - SQLite + FTS5 mantém a solução leve e adequada ao escopo.
 - Limitações: latência simulada, dados fictícios, ambiente local.

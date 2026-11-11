@@ -6,7 +6,7 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Generator
+from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,7 +18,13 @@ from sd_tema5.cliente import (
     formatar_consulta,
     formatar_stats,
 )
-from sd_tema5.dados import FARMACIAS, gerar_bancos
+from sd_tema5.dados import (
+    CESTA_DEMO,
+    FARMACIAS,
+    FarmaciaSeed,
+    farmacia_por_identificador,
+    gerar_bancos,
+)
 
 
 @dataclass
@@ -29,7 +35,35 @@ class Servicos:
     agregador: subprocess.Popen[bytes]
     portas: dict[str, int]
     porta_agregador: int
+    dados: Path
+    diretorio_logs: Path
     logs: list[IO[bytes]] = field(default_factory=list[IO[bytes]])
+
+    def derrubar_farmacia(self, identificador: str) -> None:
+        """Mata o processo da farmacia com SIGKILL, sem desligamento gracioso.
+
+        E o cenario de falha mais agressivo: o sistema operacional fecha os
+        sockets do processo no meio de qualquer consulta em andamento.
+        """
+        processo = self.farmacias[identificador]
+        if processo.poll() is None:
+            processo.kill()
+        processo.wait(timeout=5.0)
+
+    def reiniciar_farmacia(self, identificador: str, *, latencia_ms: float = 0.0) -> None:
+        """Sobe de novo uma farmacia derrubada, na mesma porta de antes."""
+        farmacia = farmacia_por_identificador(identificador)
+        if farmacia is None:
+            raise ValueError(f"identificador de farmacia desconhecido: {identificador}")
+        if self.farmacias[identificador].poll() is None:
+            raise RuntimeError(f"a farmacia {identificador} ainda esta em execucao")
+        log = (self.diretorio_logs / f"farmacia_{identificador}.log").open("ab")
+        self.logs.append(log)
+        processo = _lancar_farmacia(
+            farmacia, self.dados, self.portas[identificador], latencia_ms, log
+        )
+        self.farmacias[identificador] = processo
+        _esperar_porta(self.portas[identificador], processo, farmacia.nome)
 
 
 def _portas_livres(inicial: int, quantidade: int) -> list[int]:
@@ -72,15 +106,55 @@ def _esperar_porta(porta: int, processo: subprocess.Popen[bytes], nome: str) -> 
     raise RuntimeError(f"timeout esperando {nome} na porta {porta}")
 
 
+def _lancar_farmacia(
+    farmacia: FarmaciaSeed,
+    dados: Path,
+    porta: int,
+    latencia_ms: float,
+    log: IO[bytes],
+    jitter_ms: float = 0.0,
+) -> subprocess.Popen[bytes]:
+    return subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "sd_tema5",
+            "farmacia",
+            "--identificador",
+            farmacia.identificador,
+            "--db",
+            str(dados / f"farmacia_{farmacia.identificador}.db"),
+            "--porta",
+            str(porta),
+            "--latencia-ms",
+            f"{latencia_ms:.1f}",
+            "--jitter-ms",
+            f"{jitter_ms:.1f}",
+        ],
+        stdout=log,
+        stderr=subprocess.STDOUT,
+    )
+
+
 @contextmanager
 def servicos_em_processos(
     dados: Path,
     *,
     porta_base: int,
     latencia_ms: float = 40.0,
+    latencias_por_farmacia: Mapping[str, float] | None = None,
+    jitter_ms: float = 0.0,
     logs_dir: Path | None = None,
+    max_workers: int | None = None,
+    pool_maximo: int | None = None,
+    sem_pool: bool = False,
 ) -> Generator[Servicos, None, None]:
-    """Sobe quatro farmacias e o agregador como processos independentes."""
+    """Sobe quatro farmacias e o agregador como processos independentes.
+
+    ``latencia_ms`` vale para todas as farmacias; ``latencias_por_farmacia``
+    (chaveado pelo identificador ``a``..``d``) sobrescreve o valor de cada uma.
+    ``jitter_ms`` soma a cada busca uma variacao aleatoria de +/- esse valor.
+    """
     gerar_bancos(dados, recriar=True)
     diretorio_logs = logs_dir or (dados.parent / "resultados" / "logs")
     diretorio_logs.mkdir(parents=True, exist_ok=True)
@@ -92,34 +166,34 @@ def servicos_em_processos(
         for indice, farmacia in enumerate(FARMACIAS)
     }
     porta_agregador = portas_escolhidas[-1]
+    latencias = {
+        farmacia.identificador: (latencias_por_farmacia or {}).get(
+            farmacia.identificador, latencia_ms
+        )
+        for farmacia in FARMACIAS
+    }
 
     processos: dict[str, subprocess.Popen[bytes]] = {}
     logs: list[IO[bytes]] = []
     agregador: subprocess.Popen[bytes] | None = None
     try:
+        # Lanca as quatro farmacias de uma vez e so depois espera cada porta:
+        # o tempo de partida do Python passa a ser pago uma unica vez.
         for farmacia in FARMACIAS:
             log = (diretorio_logs / f"farmacia_{farmacia.identificador}.log").open("wb")
             logs.append(log)
-            processo = subprocess.Popen(
-                [
-                    sys.executable,
-                    "-m",
-                    "sd_tema5",
-                    "farmacia",
-                    "--identificador",
-                    farmacia.identificador,
-                    "--db",
-                    str(dados / f"farmacia_{farmacia.identificador}.db"),
-                    "--porta",
-                    str(portas[farmacia.identificador]),
-                    "--latencia-ms",
-                    f"{latencia_ms:.1f}",
-                ],
-                stdout=log,
-                stderr=subprocess.STDOUT,
+            processos[farmacia.identificador] = _lancar_farmacia(
+                farmacia,
+                dados,
+                portas[farmacia.identificador],
+                latencias[farmacia.identificador],
+                log,
+                jitter_ms,
             )
-            processos[farmacia.identificador] = processo
-            _esperar_porta(portas[farmacia.identificador], processo, farmacia.nome)
+        for farmacia in FARMACIAS:
+            _esperar_porta(
+                portas[farmacia.identificador], processos[farmacia.identificador], farmacia.nome
+            )
 
         log_agregador = (diretorio_logs / "agregador.log").open("wb")
         logs.append(log_agregador)
@@ -131,6 +205,12 @@ def servicos_em_processos(
                     f"{farmacia.nome}=127.0.0.1:{portas[farmacia.identificador]}",
                 ]
             )
+        if sem_pool:
+            comando.append("--sem-pool")
+        if max_workers is not None:
+            comando.extend(["--max-workers", str(max_workers)])
+        if pool_maximo is not None:
+            comando.extend(["--pool-maximo", str(pool_maximo)])
         agregador = subprocess.Popen(comando, stdout=log_agregador, stderr=subprocess.STDOUT)
         _esperar_porta(porta_agregador, agregador, "agregador")
         yield Servicos(
@@ -138,6 +218,8 @@ def servicos_em_processos(
             agregador=agregador,
             portas=portas,
             porta_agregador=porta_agregador,
+            dados=dados,
+            diretorio_logs=diretorio_logs,
             logs=logs,
         )
     finally:
@@ -177,8 +259,8 @@ def _imprimir_consultas(cliente: ClienteAgregador, modo: str = "concorrente") ->
         f"sequencial={total_sequencial:.1f} ms, ganho={ganho:.1f}x"
     )
 
-    print("\n### Comparacao de cesta (arroz, feijao, leite, dipirona)")
-    cesta = cliente.comparar(["arroz", "feijao", "leite", "dipirona"])
+    print(f"\n### Comparacao de cesta ({', '.join(CESTA_DEMO)})")
+    cesta = cliente.comparar(list(CESTA_DEMO))
     print(formatar_comparacao(cesta))
 
 
@@ -203,7 +285,7 @@ def executar_demo(
 
         print("\nPara consultar manualmente em outro terminal:")
         print(f"  uv run sd-tema5 cliente --porta {porta} --produto dipirona --modo concorrente")
-        print(f"  uv run sd-tema5 cliente --porta {porta} --produtos arroz feijao leite dipirona")
+        print(f"  uv run sd-tema5 cliente --porta {porta} --produtos {' '.join(CESTA_DEMO)}")
         if manter:
             print("\nServicos ativos. Pressione Ctrl+C para encerrar.")
             try:

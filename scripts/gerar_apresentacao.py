@@ -8,8 +8,10 @@ Saida: docs/apresentacao.pptx
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
+from typing import Any
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
@@ -20,6 +22,27 @@ from pptx.util import Inches, Pt
 RAIZ = Path(__file__).resolve().parents[1]
 SAIDA = RAIZ / "docs" / "apresentacao.pptx"
 GRAFICOS = RAIZ / "resultados" / "graficos"
+DIAGRAMAS = RAIZ / "docs" / "diagramas"
+DADOS: dict[str, Any] = json.loads(
+    (RAIZ / "resultados" / "experimentos.json").read_text(encoding="utf-8")
+)
+TESTES = "152"  # uv run pytest -q
+
+
+def br(valor: float, casas: int = 2) -> str:
+    """Formata numero no padrao brasileiro (virgula decimal)."""
+    return f"{valor:.{casas}f}".replace(".", ",")
+
+
+def _latencia(ms: int) -> dict[str, Any]:
+    return next(x for x in DADOS["latencias"] if int(x["latencia_ms"]) == ms)
+
+
+def _clientes(n: int) -> dict[str, Any]:
+    return next(x for x in DADOS["clientes"] if x["clientes"] == n)
+
+
+SPEEDUP_MAX = max(x["speedup"] for x in DADOS["latencias"])
 
 DARK = RGBColor(0x0B, 0x3B, 0x36)
 DARK_2 = RGBColor(0x12, 0x4E, 0x47)
@@ -838,12 +861,37 @@ def slide_casos(prs: Presentation) -> None:
     )
 
 
+def slide_diagrama_casos(prs: Presentation) -> None:
+    """Slide 6 - diagrama UML de casos de uso."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    slide.background.fill.solid()
+    slide.background.fill.fore_color.rgb = WHITE
+    imagem = DIAGRAMAS / "casos-de-uso-slide.png"
+    if imagem.exists():
+        # A imagem ocupa quase o slide inteiro para o texto ficar legivel.
+        altura = 6.85
+        largura = altura * (2097 / 1170)
+        slide.shapes.add_picture(
+            str(imagem),
+            Inches((13.333 - largura) / 2),
+            Inches(0.1),
+            width=Inches(largura),
+            height=Inches(altura),
+        )
+    rodape(slide, 6)
+    slide.notes_slide.notes_text_frame.text = (
+        "Diagrama UML de casos de uso. Atores: Usuario e Apresentador/Administrador; "
+        "o Servico de Farmacia e ator secundario. UC02 inclui UC01; modos de consulta, "
+        "falha e timeout sao extensoes do UC01."
+    )
+
+
 def slide_arquitetura(prs: Presentation) -> None:
-    """Slide 6 - arquitetura."""
+    """Slide 7 - arquitetura."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     slide.background.fill.solid()
     slide.background.fill.fore_color.rgb = CREAM
-    titulo_slide(slide, "06", "Arquitetura", "Quatro serviços atrás de um agregador")
+    titulo_slide(slide, "07", "Arquitetura", "Quatro serviços atrás de um agregador")
 
     retangulo(slide, 0.55, 2.55, 1.9, 1.1, preenchimento=DARK, linha=None)
     caixa_texto(
@@ -935,7 +983,7 @@ def slide_arquitetura(prs: Presentation) -> None:
         size=10.5,
         color=MUTED,
     )
-    rodape(slide, 6)
+    rodape(slide, 7)
     slide.notes_slide.notes_text_frame.text = (
         "Percorrer o diagrama da esquerda para a direita: cliente, agregador "
         "multithread, quatro processos de farmacia e bancos SQLite."
@@ -943,11 +991,11 @@ def slide_arquitetura(prs: Presentation) -> None:
 
 
 def slide_protocolo(prs: Presentation) -> None:
-    """Slide 7 - protocolo."""
+    """Slide 8 - protocolo."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     slide.background.fill.solid()
     slide.background.fill.fore_color.rgb = CREAM
-    titulo_slide(slide, "07", "Protocolo", "JSON por linha, keep-alive e erros claros")
+    titulo_slide(slide, "08", "Protocolo", "JSON por linha, keep-alive e erros claros")
 
     regras = [
         ("Transporte", "TCP com mensagens JSON UTF-8 delimitadas por nova linha."),
@@ -1005,7 +1053,7 @@ def slide_protocolo(prs: Presentation) -> None:
         size=9.5,
         color=MUTED,
     )
-    rodape(slide, 7)
+    rodape(slide, 8)
     slide.notes_slide.notes_text_frame.text = (
         "Explicar o formato JSON por linha, o keep-alive e a validacao. Mostrar que a "
         "resposta ja traz tempos e falhas, nao apenas os precos."
@@ -1013,11 +1061,11 @@ def slide_protocolo(prs: Presentation) -> None:
 
 
 def slide_concorrencia(prs: Presentation) -> None:
-    """Slide 8 - concorrencia e decisoes."""
+    """Slide 9 - concorrencia e decisoes."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     slide.background.fill.solid()
     slide.background.fill.fore_color.rgb = CREAM
-    titulo_slide(slide, "08", "Concorrencia", "Coordenar sem bloquear e sem duplicar custo")
+    titulo_slide(slide, "09", "Concorrencia", "Coordenar sem bloquear e sem duplicar custo")
 
     cartoes = [
         (
@@ -1078,7 +1126,7 @@ def slide_concorrencia(prs: Presentation) -> None:
         bold=True,
         color=TEAL,
     )
-    rodape(slide, 8)
+    rodape(slide, 9)
     slide.notes_slide.notes_text_frame.text = (
         "Explicar as quatro decisoes e a faixa de SQLite. Frase-chave: o ganho vem de "
         "sobrepor latencias, nao de fazer menos trabalho."
@@ -1086,11 +1134,11 @@ def slide_concorrencia(prs: Presentation) -> None:
 
 
 def slide_demo(prs: Presentation) -> None:
-    """Slide 9 - demonstracao."""
+    """Slide 10 - demonstracao."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     slide.background.fill.solid()
     slide.background.fill.fore_color.rgb = CREAM
-    titulo_slide(slide, "09", "Demonstracao", "Quatro farmácias em processos reais")
+    titulo_slide(slide, "10", "Demonstracao", "Quatro farmácias em processos reais")
 
     retangulo(slide, 0.55, 1.95, 6.85, 3.2, preenchimento=DARK, linha=None)
     caixa_texto(slide, "TERMINAL", 0.8, 2.15, 2.0, 0.25, size=9, bold=True, color=GOLD)
@@ -1102,7 +1150,7 @@ def slide_demo(prs: Presentation) -> None:
         "$ uv run sd-tema5 cliente --porta 9106 \\\n"
         "    --produto dipirona --modo sequencial\n\n"
         "$ uv run sd-tema5 cliente --porta 9106 \\\n"
-        "    --produtos arroz feijao leite dipirona\n\n"
+        "    --produtos dipirona paracetamol protetor escova\n\n"
         "$ uv run sd-tema5 cliente --porta 9106 --stats",
         0.8,
         2.45,
@@ -1140,7 +1188,7 @@ def slide_demo(prs: Presentation) -> None:
         color=MUTED,
         acentuar=False,
     )
-    rodape(slide, 9)
+    rodape(slide, 10)
     slide.notes_slide.notes_text_frame.text = (
         "Executar a demo ao vivo. Se falhar, usar o plano B com os experimentos ja gerados. "
         "Pedir para observarem a tabela, os tempos e o ranking da cesta."
@@ -1148,16 +1196,28 @@ def slide_demo(prs: Presentation) -> None:
 
 
 def slide_baseline(prs: Presentation) -> None:
-    """Slide 10 - experimentos 1 e 2."""
+    """Slide 11 - experimentos 1 e 2."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     slide.background.fill.solid()
     slide.background.fill.fore_color.rgb = CREAM
-    titulo_slide(slide, "10", "Experimentos 1 e 2", "Sequencial vs concorrente sem latencia")
+    titulo_slide(slide, "11", "Experimentos 1 e 2", "Sequencial vs concorrente sem latencia")
 
     dados = [
         ["Modo", "n", "Media (ms)", "Mediana (ms)", "P95 (ms)"],
-        ["Sequencial", "15", "3,08", "2,61", "6,26"],
-        ["Concorrente", "15", "2,78", "2,74", "3,36"],
+        [
+            "Sequencial",
+            "15",
+            br(DADOS["baseline"]["sequencial"]["media_ms"]),
+            br(DADOS["baseline"]["sequencial"]["mediana_ms"]),
+            br(DADOS["baseline"]["sequencial"]["p95_ms"]),
+        ],
+        [
+            "Concorrente",
+            "15",
+            br(DADOS["baseline"]["concorrente"]["media_ms"]),
+            br(DADOS["baseline"]["concorrente"]["mediana_ms"]),
+            br(DADOS["baseline"]["concorrente"]["p95_ms"]),
+        ],
     ]
     tabela(slide, dados, 0.55, 2.0, 6.7, 2.55, [1.5, 0.8, 1.5, 1.5, 1.4], tamanho=11)
 
@@ -1168,7 +1228,7 @@ def slide_baseline(prs: Presentation) -> None:
         5.15,
         1.55,
         "Leitura",
-        "Sem latência, os tempos são praticamente equivalentes: 3,08 ms vs 2,78 ms. O ganho grande aparece com latência independente (experimento 3).",
+        f"Sem latência, as consultas levam menos de 1 ms ({br(DADOS['baseline']['sequencial']['media_ms'])} ms vs {br(DADOS['baseline']['concorrente']['media_ms'])} ms): diferença desprezível. O ganho grande aparece com latência independente (experimento 3).",
         destaque=CORAL,
     )
     cartao(
@@ -1193,20 +1253,20 @@ def slide_baseline(prs: Presentation) -> None:
         color=DARK,
         font=TITULO,
     )
-    rodape(slide, 10)
+    rodape(slide, 11)
     slide.notes_slide.notes_text_frame.text = (
-        "Sem latencia os tempos sao praticamente equivalentes (3,08 ms vs 2,78 ms). "
-        "O overhead existe, mas nao domina nesta execucao; o ganho consistente "
+        f"Sem latencia as consultas levam menos de 1 ms ({br(DADOS['baseline']['sequencial']['media_ms'])} ms vs "
+        f"{br(DADOS['baseline']['concorrente']['media_ms'])} ms). A diferenca e desprezivel; o ganho consistente "
         "aparece no experimento 3, com latencia independente."
     )
 
 
 def slide_latencia(prs: Presentation) -> None:
-    """Slide 11 - experimento 3."""
+    """Slide 12 - experimento 3."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     slide.background.fill.solid()
     slide.background.fill.fore_color.rgb = CREAM
-    titulo_slide(slide, "11", "Experimento 3", "Concorrência perto do limite de 4x")
+    titulo_slide(slide, "12", "Experimento 3", "Concorrência no limite teórico de 4x")
 
     imagem = GRAFICOS / "tempo_vs_latencia.png"
     if imagem.exists():
@@ -1222,7 +1282,18 @@ def slide_latencia(prs: Presentation) -> None:
         color=MUTED,
     )
 
-    caixa_texto(slide, "3,97x", 9.15, 2.15, 3.4, 0.95, size=50, bold=True, color=TEAL, font=TITULO)
+    caixa_texto(
+        slide,
+        f"{br(_latencia(200)['speedup'])}x",
+        9.15,
+        2.15,
+        3.4,
+        0.95,
+        size=50,
+        bold=True,
+        color=TEAL,
+        font=TITULO,
+    )
     caixa_texto(
         slide,
         "de ganho com 200 ms por fonte",
@@ -1234,11 +1305,29 @@ def slide_latencia(prs: Presentation) -> None:
         color=MUTED,
     )
     caixa_texto(
-        slide, "803,8 ms", 9.15, 3.55, 3.0, 0.55, size=25, bold=True, color=CORAL, font=TITULO
+        slide,
+        f"{br(_latencia(200)['sequencial']['media_ms'], 1)} ms",
+        9.15,
+        3.55,
+        3.0,
+        0.55,
+        size=25,
+        bold=True,
+        color=CORAL,
+        font=TITULO,
     )
     caixa_texto(slide, "sequencial", 9.2, 4.08, 2.5, 0.25, size=10, color=MUTED)
     caixa_texto(
-        slide, "202,6 ms", 9.15, 4.55, 3.0, 0.55, size=25, bold=True, color=TEAL, font=TITULO
+        slide,
+        f"{br(_latencia(200)['concorrente']['media_ms'], 1)} ms",
+        9.15,
+        4.55,
+        3.0,
+        0.55,
+        size=25,
+        bold=True,
+        color=TEAL,
+        font=TITULO,
     )
     caixa_texto(slide, "concorrente", 9.2, 5.08, 2.5, 0.25, size=10, color=MUTED)
     caixa_texto(
@@ -1252,65 +1341,97 @@ def slide_latencia(prs: Presentation) -> None:
         color=MUTED,
         spacing=1.08,
     )
-    rodape(slide, 11)
+    rodape(slide, 12)
     slide.notes_slide.notes_text_frame.text = (
         "Apontar no grafico: as duas curvas crescem, mas a concorrente fica muito abaixo. "
-        "Com 200 ms, 803,8 ms vs 202,6 ms, speedup 3,97x."
+        f"Com 200 ms, {br(_latencia(200)['sequencial']['media_ms'], 1)} ms vs "
+        f"{br(_latencia(200)['concorrente']['media_ms'], 1)} ms, speedup "
+        f"{br(_latencia(200)['speedup'])}x."
     )
 
 
 def slide_clientes(prs: Presentation) -> None:
-    """Slide 12 - experimento 4."""
+    """Slide 13 - experimento 4."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     slide.background.fill.solid()
     slide.background.fill.fore_color.rgb = CREAM
-    titulo_slide(slide, "12", "Experimento 4", "Vazão cresce com 16 clientes, sem erros")
+    maximo = max(x["throughput_qps"] for x in DADOS["clientes"])
+    titulo_slide(
+        slide,
+        "13",
+        "Experimento 4",
+        f"Vazão sobe até 16 clientes e satura perto de {br(maximo, 0)} qps",
+    )
 
     imagem = GRAFICOS / "throughput_clientes.png"
     if imagem.exists():
         slide.shapes.add_picture(str(imagem), Inches(0.55), Inches(2.0), width=Inches(7.4))
 
-    dados = [
-        ["Clientes", "Vazao", "P95"],
-        ["1", "18,7 qps", "53,74 ms"],
-        ["4", "66,4 qps", "83,68 ms"],
-        ["8", "100,0 qps", "145,93 ms"],
-        ["16", "141,0 qps", "233,71 ms"],
+    dados = [["Clientes", "Vazao (± IC95)", "Latência"]] + [
+        [
+            str(n),
+            f"{br(_clientes(n)['throughput_qps'], 0)} ± {br(_clientes(n)['throughput_ic95'], 0)} qps",
+            f"{br(_clientes(n)['latencia']['media_ms'], 0)} ms",
+        ]
+        for n in (1, 4, 16, 32, 64)
     ]
-    tabela(slide, dados, 8.65, 2.0, 4.1, 2.7, [1.15, 1.55, 1.4], tamanho=10.5)
-    caixa_texto(slide, "0 erros", 8.65, 5.0, 3.0, 0.65, size=30, bold=True, color=TEAL, font=TITULO)
+    tabela(slide, dados, 8.3, 2.0, 4.45, 2.7, [1.1, 1.9, 1.45], tamanho=10.5)
+    erros = sum(x["erros"] for x in DADOS["clientes"])
+    consultas = _clientes(64)["consultas"]
+    caixa_texto(
+        slide, f"{erros} erros", 8.3, 4.95, 3.0, 0.65, size=30, bold=True, color=TEAL, font=TITULO
+    )
     caixa_texto(
         slide,
-        "em 80 consultas com 16 clientes; a latencia cresce com a contencao de CPU, mas todos sao atendidos.",
-        8.65,
-        5.75,
-        3.9,
-        0.8,
+        f"em {consultas} consultas por rodada com 64 clientes. Acima de 16 clientes o executor "
+        "(64 threads ÷ 4 fontes) enfileira consultas: a vazão estabiliza e a latência sobe.",
+        8.3,
+        5.7,
+        4.4,
+        0.95,
         size=9.5,
         color=MUTED,
         spacing=1.08,
     )
-    rodape(slide, 12)
+    rodape(slide, 13)
     slide.notes_slide.notes_text_frame.text = (
-        "Mostrar que a vazao sobe de 18,7 para 141,0 qps e que nao houve erros. "
-        "Comentar o trade-off: P95 sobe com 16 clientes."
+        f"Vazao de {br(_clientes(1)['throughput_qps'], 1)} qps com 1 cliente ate "
+        f"{br(_clientes(16)['throughput_qps'], 1)} com 16, sem erros; cada ponto e a media de "
+        "3 rodadas, com IC95%. Depois de 16 clientes a vazao estabiliza: o executor tem 64 "
+        "threads e cada consulta usa 4, entao so 16 consultas andam juntas - o experimento 8 "
+        "isola isso. Cada servico e um processo; os clientes sao threads do gerador de carga."
     )
 
 
 def slide_falhas(prs: Presentation) -> None:
-    """Slide 13 - experimento 5."""
+    """Slide 14 - experimento 5."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     slide.background.fill.solid()
     slide.background.fill.fore_color.rgb = CREAM
-    titulo_slide(slide, "13", "Experimento 5", "Falha parcial nao vira erro para o usuario")
+    titulo_slide(
+        slide, "14", "Experimento 5", "Falha parcial nao vira erro, mesmo com a fonte morta no meio"
+    )
 
-    dados = [
-        ["Cenario", "Resultados", "Falhas", "Tipo", "Tempo"],
-        ["Fonte lenta (timeout 200 ms)", "3", "1", "timeout", "201,82 ms"],
-        ["Fonte recuperada", "4", "0", "-", "2,75 ms"],
-        ["Fonte desligada", "3", "1", "conexao", "3,17 ms"],
+    rotulos = [
+        "Fonte lenta (timeout 200 ms)",
+        "Referência (4 fontes)",
+        "D morta (kill -9) durante a consulta",
+        "Nova consulta, D fora do ar",
+        "D reiniciada",
     ]
-    tabela(slide, dados, 0.55, 1.95, 8.0, 2.3, [3.0, 1.1, 0.9, 1.1, 1.5], tamanho=10.5)
+    dados = [["Cenario", "Result.", "Falhas", "Detectada", "Total"]]
+    for rotulo, item in zip(rotulos, DADOS["falhas"], strict=True):
+        deteccao = item["deteccao_ms"]
+        dados.append(
+            [
+                rotulo,
+                str(item["resultados"]),
+                str(item["falhas"]),
+                "-" if deteccao is None else f"{br(deteccao, 0)} ms",
+                f"{br(item['total_ms'], 0)} ms",
+            ]
+        )
+    tabela(slide, dados, 0.55, 1.95, 8.0, 2.55, [3.5, 0.9, 0.8, 1.4, 1.4], tamanho=10.5)
 
     cartao(
         slide,
@@ -1328,8 +1449,8 @@ def slide_falhas(prs: Presentation) -> None:
         4.65,
         3.9,
         1.55,
-        "Timeout isolado",
-        "Uma fonte lenta nao bloqueia as outras; o total fica proximo de 200 ms.",
+        "Queda x lentidão",
+        "Fonte morta: percebida em ~100 ms, quando o socket fecha. Fonte lenta: só no timeout (200 ms).",
         destaque=CORAL,
     )
     cartao(
@@ -1339,7 +1460,7 @@ def slide_falhas(prs: Presentation) -> None:
         3.9,
         2.0,
         "Recuperacao",
-        "O pool descarta a conexao quebrada e tenta uma nova conexao antes de reportar a falha.",
+        "Com a farmácia D reiniciada na mesma porta, a consulta seguinte volta a ter 4 fontes, sem reiniciar o agregador.",
         destaque=GOLD,
     )
     caixa_texto(
@@ -1364,22 +1485,192 @@ def slide_falhas(prs: Presentation) -> None:
         size=10,
         color=MUTED,
     )
-    rodape(slide, 13)
+    rodape(slide, 14)
     slide.notes_slide.notes_text_frame.text = (
-        "Explicar os tres cenarios. A resposta nunca e erro: e sucesso parcial com "
-        "a falha documentada. O cliente mostra o aviso."
+        "Explicar os cenarios. O processo da farmacia D e morto com SIGKILL aos 100 ms, "
+        "com a consulta em andamento: a queda e percebida na hora, sem esperar timeout. "
+        "A resposta nunca e erro: e sucesso parcial com a falha documentada."
+    )
+
+
+def slide_complementares(prs: Presentation) -> None:
+    """Slide 15 - experimentos complementares 6 e 7."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    slide.background.fill.solid()
+    slide.background.fill.fore_color.rgb = CREAM
+    titulo_slide(
+        slide, "15", "Experimentos 6 e 7", "Latências diferentes e o valor do pool de conexões"
+    )
+    het = DADOS["heterogeneo"]
+    imagem = GRAFICOS / "latencias_heterogeneas.png"
+    if imagem.exists():
+        slide.shapes.add_picture(str(imagem), Inches(0.55), Inches(2.0), width=Inches(6.3))
+    latencias = " · ".join(f"{br(v, 0)}" for v in het["latencias_ms"].values())
+    caixa_texto(
+        slide,
+        f"Latências das farmácias: {latencias} ms (jitter de ± {br(het['jitter_ms'], 0)} ms)",
+        0.55,
+        5.75,
+        6.3,
+        0.4,
+        size=9.5,
+        color=MUTED,
+    )
+    com, sem = DADOS["pool"][0], DADOS["pool"][1]
+    dados = [
+        ["Pool", "Seq. (ms)", "Conc. (ms)", "Conexões"],
+        [
+            "Com",
+            br(com["sequencial"]["media_ms"]),
+            br(com["concorrente"]["media_ms"]),
+            str(com["conexoes_abertas"]),
+        ],
+        [
+            "Sem",
+            br(sem["sequencial"]["media_ms"]),
+            br(sem["concorrente"]["media_ms"]),
+            str(sem["conexoes_abertas"]),
+        ],
+    ]
+    tabela(slide, dados, 7.2, 2.0, 5.55, 1.35, [1.2, 1.4, 1.5, 1.45], tamanho=10.5)
+    cartao(
+        slide,
+        7.2,
+        3.65,
+        5.55,
+        1.35,
+        "Soma vs máximo",
+        f"Sequencial paga a soma ({br(het['soma_teorica_ms'], 0)} ms); concorrente, a maior "
+        f"latência ({br(het['maximo_teorico_ms'], 0)} ms). Speedup {br(het['speedup'])}x, "
+        f"teórico {br(het['speedup_teorico'])}x: aqui o limite não é 4x.",
+        destaque=TEAL,
+    )
+    cartao(
+        slide,
+        7.2,
+        5.15,
+        5.55,
+        1.35,
+        "Pool de conexões",
+        f"Sem pool o modo sequencial vai de {br(com['sequencial']['media_ms'])} para "
+        f"{br(sem['sequencial']['media_ms'])} ms: {sem['conexoes_abertas']} conexões abertas "
+        f"contra {com['conexoes_abertas']}. Intervalos de confiança separados.",
+        destaque=CORAL,
+    )
+    rodape(slide, 15)
+    slide.notes_slide.notes_text_frame.text = (
+        "Experimento 6: com latencias diferentes o sequencial soma e o concorrente fica no "
+        "maximo, por isso o ganho nao chega a 4x. Experimento 7: o mesmo agregador com --sem-pool; "
+        "a diferenca existe e e estatisticamente separada. A causa provavel e o custo de abrir "
+        "conexao (handshake, thread e conexao SQLite na farmacia), nao isolada por medicao."
+    )
+
+
+def slide_executor(prs: Presentation) -> None:
+    """Slide 16 - experimento 8, saturacao do executor."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    slide.background.fill.solid()
+    slide.background.fill.fore_color.rgb = CREAM
+    titulo_slide(slide, "16", "Experimento 8", "O executor do agregador é o gargalo de capacidade")
+    imagem = GRAFICOS / "saturacao_executor.png"
+    if imagem.exists():
+        slide.shapes.add_picture(str(imagem), Inches(0.55), Inches(2.0), width=Inches(7.4))
+    dados = [["Threads", "Medido (qps)", "Limite (qps)"]] + [
+        [
+            str(item["max_workers"]),
+            br(item["throughput_qps"], 1),
+            br(item["teorico_qps"], 0),
+        ]
+        for item in DADOS["executor"]
+    ]
+    tabela(slide, dados, 8.3, 2.0, 4.45, 2.4, [1.2, 1.7, 1.55], tamanho=10.5)
+    cartao(
+        slide,
+        8.3,
+        4.65,
+        4.45,
+        1.75,
+        "Por que escala linear",
+        "Cada consulta ocupa uma thread por farmácia durante a espera: vazão ≤ threads ÷ "
+        "(4 fontes x 50 ms). Dobrar as threads dobra a vazão, com 16 clientes em ciclo fechado.",
+        destaque=GOLD,
+    )
+    rodape(slide, 16)
+    slide.notes_slide.notes_text_frame.text = (
+        "Fixamos 16 clientes e variamos max_workers do executor. A vazao acompanha o limite "
+        "teorico threads/(4*50ms) ate 32 threads; com 64 fica perto do teto dos 16 clientes e "
+        "o gerador de carga (threads com GIL) tambem passa a pesar. Justifica o default de 64."
+    )
+
+
+def slide_recursos(prs: Presentation) -> None:
+    """Slide 17 - recursos alem do enunciado."""
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    slide.background.fill.solid()
+    slide.background.fill.fore_color.rgb = CREAM
+    titulo_slide(
+        slide, "17", "Além do enunciado", "Consultas mais úteis e um agregador mais robusto"
+    )
+    cartoes = [
+        (
+            "Ordenação",
+            "Por preço (padrão), nome ou estoque. O menor preço continua destacado em "
+            "'melhor', qualquer que seja a ordem.",
+            TEAL,
+        ),
+        (
+            "Filtros",
+            "Por categoria (medicamentos, saúde, higiene) e só com estoque. Aplicados no SQL "
+            "da farmácia, antes do LIMIT.",
+            GOLD,
+        ),
+        (
+            "Cesta com quantidades",
+            "dipirona:3 soro:2 pondera o total do ranking por unidades: preço x quantidade, "
+            "somado por farmácia.",
+            CORAL,
+        ),
+        (
+            "Resposta parcial",
+            "Prazo global por consulta: fonte presa vira timeout e as demais são devolvidas. "
+            "O pool descarta conexões obsoletas após a fonte reiniciar.",
+            DARK_2,
+        ),
+    ]
+    for indice, (titulo, corpo, cor) in enumerate(cartoes):
+        x = 0.55 + (indice % 2) * 6.2
+        y = 2.0 + (indice // 2) * 1.95
+        cartao(slide, x, y, 5.95, 1.7, titulo, corpo, destaque=cor)
+    caixa_texto(
+        slide,
+        "uv run sd-tema5 cliente --produtos dipirona:3 soro:2 --categoria medicamentos\n"
+        "uv run sd-tema5 cliente --produto protetor --ordenar estoque --em-estoque",
+        0.55,
+        6.0,
+        12.2,
+        0.6,
+        size=10,
+        color=INK,
+        font=MONO,
+        acentuar=False,
+    )
+    rodape(slide, 17)
+    slide.notes_slide.notes_text_frame.text = (
+        "Recursos opcionais alem do enunciado, todos cobertos por testes. O de resposta parcial "
+        "e o do pool nasceram de um defeito real que reproduzimos: fonte reiniciada com varias "
+        "conexoes ociosas gerava falha indevida."
     )
 
 
 def slide_qualidade(prs: Presentation) -> None:
-    """Slide 14 - qualidade e entregaveis."""
+    """Slide 18 - qualidade e entregaveis."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     slide.background.fill.solid()
     slide.background.fill.fore_color.rgb = CREAM
-    titulo_slide(slide, "14", "Qualidade", "Código, testes e documentação")
+    titulo_slide(slide, "18", "Qualidade", "Código, testes e documentação")
 
     numeros = [
-        ("118", "testes automatizados"),
+        (TESTES, "testes automatizados"),
         ("0", "erros em mypy e pyright"),
         ("15", "modulos organizados"),
         ("7", "documentos entregues"),
@@ -1435,7 +1726,7 @@ def slide_qualidade(prs: Presentation) -> None:
         font=MONO,
         acentuar=False,
     )
-    rodape(slide, 14)
+    rodape(slide, 18)
     slide.notes_slide.notes_text_frame.text = (
         "Mostrar os numeros de qualidade e listar os entregaveis. Reforcar que a "
         "documentacao e os testes fazem parte da entrega, nao sao extras."
@@ -1443,7 +1734,7 @@ def slide_qualidade(prs: Presentation) -> None:
 
 
 def slide_conclusao(prs: Presentation) -> None:
-    """Slide 15 - conclusao."""
+    """Slide 19 - conclusao."""
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     slide.background.fill.solid()
     slide.background.fill.fore_color.rgb = DARK
@@ -1459,7 +1750,7 @@ def slide_conclusao(prs: Presentation) -> None:
     caixa_texto(slide, "CONCLUSAO", 0.8, 0.85, 5.0, 0.3, size=11, bold=True, color=GOLD)
     caixa_texto(
         slide,
-        "Quatro fontes, uma resposta\ne até 3,97x mais rápido",
+        f"Quatro fontes, uma resposta\ne até {br(SPEEDUP_MAX)}x mais rápido",
         0.8,
         1.45,
         8.6,
@@ -1474,7 +1765,7 @@ def slide_conclusao(prs: Presentation) -> None:
         ("Arquitetura", "TCP real, quatro processos, agregador multithread."),
         ("Resultado", "Precos consolidados, ranking de cesta e melhor opcao."),
         ("Robustez", "Falha parcial e timeout sem derrubar a resposta."),
-        ("Qualidade", "118 testes; mypy e pyright strict."),
+        ("Qualidade", f"{TESTES} testes; mypy e pyright strict."),
     ]
     for indice, (titulo, corpo) in enumerate(frases):
         x = 0.8 + (indice % 2) * 6.0
@@ -1534,6 +1825,7 @@ def main() -> None:
     slide_objetivos(prs)
     slide_requisitos(prs)
     slide_casos(prs)
+    slide_diagrama_casos(prs)
     slide_arquitetura(prs)
     slide_protocolo(prs)
     slide_concorrencia(prs)
@@ -1542,6 +1834,9 @@ def main() -> None:
     slide_latencia(prs)
     slide_clientes(prs)
     slide_falhas(prs)
+    slide_complementares(prs)
+    slide_executor(prs)
+    slide_recursos(prs)
     slide_qualidade(prs)
     slide_conclusao(prs)
 

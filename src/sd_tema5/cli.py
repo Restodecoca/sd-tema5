@@ -19,6 +19,7 @@ from sd_tema5.banco import criar_banco
 from sd_tema5.cliente import (
     ClienteAgregador,
     ErroAgregador,
+    analisar_produto,
     formatar_comparacao,
     formatar_consulta,
     formatar_stats,
@@ -29,10 +30,11 @@ from sd_tema5.dados import (
     produtos_da_farmacia,
 )
 from sd_tema5.farmacia import ConfiguracaoFarmacia, ServicoFarmacia
-from sd_tema5.mensagens import Modo
+from sd_tema5.mensagens import Criterio, Modo
 from sd_tema5.protocolo import ErroProtocolo
 
 NIVEIS_LOG = ("DEBUG", "INFO", "WARNING", "ERROR")
+CRITERIOS = ("preco", "nome", "estoque")
 
 
 def construir_parser() -> argparse.ArgumentParser:
@@ -58,6 +60,12 @@ def construir_parser() -> argparse.ArgumentParser:
     farmacia.add_argument("--host", default="127.0.0.1")
     farmacia.add_argument("--porta", type=int, default=9101)
     farmacia.add_argument("--latencia-ms", type=float, default=0.0)
+    farmacia.add_argument(
+        "--jitter-ms",
+        type=float,
+        default=0.0,
+        help="variação aleatória (+/-) somada à latência de cada busca",
+    )
     farmacia.add_argument("--recriar", action="store_true", help="recria o banco do zero")
 
     agregador = subparsers.add_parser("agregador", help="sobe o agregador")
@@ -84,6 +92,14 @@ def construir_parser() -> argparse.ArgumentParser:
         "--produtos", nargs="+", default=None, help="lista de produtos para comparar"
     )
     cliente.add_argument("--modo", choices=["concorrente", "sequencial"], default="concorrente")
+    cliente.add_argument(
+        "--ordenar",
+        choices=CRITERIOS,
+        default="preco",
+        help="critério de ordenação da consulta de um produto (default: preco)",
+    )
+    cliente.add_argument("--categoria", default=None, help="filtra por categoria (ex.: higiene)")
+    cliente.add_argument("--em-estoque", action="store_true", help="descarta produtos sem estoque")
     cliente.add_argument("--timeout", type=float, default=2.0)
     cliente.add_argument("--json", action="store_true", help="imprime a resposta JSON crua")
     cliente.add_argument("--ping", action="store_true", help="verifica se o agregador responde")
@@ -100,8 +116,21 @@ def construir_parser() -> argparse.ArgumentParser:
     )
     experimentos.add_argument("--saida", type=Path, default=Path("resultados"))
     experimentos.add_argument("--repeticoes", type=int, default=15)
-    experimentos.add_argument("--clientes", type=int, nargs="+", default=[1, 2, 4, 8, 16])
+    experimentos.add_argument("--clientes", type=int, nargs="+", default=[1, 2, 4, 8, 16, 32, 64])
     experimentos.add_argument("--consultas-por-cliente", type=int, default=5)
+    experimentos.add_argument(
+        "--rodadas",
+        type=int,
+        default=3,
+        help="rodadas independentes por ponto dos experimentos 4 e 8 (para o IC95%%)",
+    )
+    experimentos.add_argument(
+        "--workers",
+        type=int,
+        nargs="+",
+        default=[4, 8, 16, 32, 64],
+        help="tamanhos do executor do agregador no experimento 8",
+    )
     experimentos.add_argument(
         "--rapido",
         action="store_true",
@@ -149,6 +178,7 @@ def _cmd_farmacia(args: argparse.Namespace) -> int:
         host=str(args.host),
         porta=int(args.porta),
         latencia_ms=float(args.latencia_ms),
+        jitter_ms=float(args.jitter_ms),
     )
     servico = ServicoFarmacia(configuracao)
     servico.iniciar()
@@ -205,6 +235,9 @@ def _cmd_cliente(args: argparse.Namespace) -> int:
     host = str(args.host)
     porta = int(args.porta)
     modo = cast("Modo", str(args.modo))
+    ordenar = cast("Criterio", str(args.ordenar))
+    categoria = cast("str | None", args.categoria)
+    em_estoque = bool(args.em_estoque)
     timeout = float(args.timeout)
     with ClienteAgregador(host, porta, timeout_s=timeout + 3.0) as cliente:
         if bool(args.ping):
@@ -225,12 +258,25 @@ def _cmd_cliente(args: argparse.Namespace) -> int:
         produto = args.produto
         produtos = cast("list[str] | None", args.produtos)
         if produto is not None:
-            resposta = cliente.consultar(str(produto), modo=modo, timeout_s=timeout)
+            resposta = cliente.consultar(
+                str(produto),
+                modo=modo,
+                timeout_s=timeout,
+                ordenar=ordenar,
+                categoria=categoria,
+                somente_estoque=em_estoque,
+            )
             print(resposta.model_dump_json(indent=2) if args.json else formatar_consulta(resposta))
             return 0
         if produtos:
+            itens = [analisar_produto(str(item)) for item in produtos]
             comparacao = cliente.comparar(
-                [str(item) for item in produtos], modo=modo, timeout_s=timeout
+                [nome for nome, _ in itens],
+                modo=modo,
+                timeout_s=timeout,
+                quantidades=[quantidade for _, quantidade in itens],
+                categoria=categoria,
+                somente_estoque=em_estoque,
             )
             print(
                 comparacao.model_dump_json(indent=2)
@@ -238,7 +284,15 @@ def _cmd_cliente(args: argparse.Namespace) -> int:
                 else formatar_comparacao(comparacao)
             )
             return 0
-        _modo_interativo(cliente, modo=modo, timeout=timeout, json=bool(args.json))
+        _modo_interativo(
+            cliente,
+            modo=modo,
+            timeout=timeout,
+            json=bool(args.json),
+            ordenar=ordenar,
+            categoria=categoria,
+            em_estoque=em_estoque,
+        )
     return 0
 
 
@@ -248,8 +302,14 @@ def _modo_interativo(
     modo: Modo,
     timeout: float,
     json: bool,
+    ordenar: Criterio,
+    categoria: str | None,
+    em_estoque: bool,
 ) -> None:
-    print("Digite um produto ou uma lista separada por virgulas (vazio para sair).")
+    print(
+        "Digite um produto ou uma lista separada por virgulas, "
+        "com quantidade opcional (dipirona:2, soro). Vazio para sair."
+    )
     while True:
         try:
             linha = input("> ")
@@ -258,11 +318,30 @@ def _modo_interativo(
         itens = [item.strip() for item in linha.split(",") if item.strip()]
         if not itens:
             break
-        if len(itens) == 1:
-            resposta = cliente.consultar(itens[0], modo=modo, timeout_s=timeout)
+        try:
+            analisados = [analisar_produto(item) for item in itens]
+        except ValueError as exc:
+            print(f"erro: {exc}")
+            continue
+        if len(analisados) == 1 and analisados[0][1] == 1:
+            resposta = cliente.consultar(
+                analisados[0][0],
+                modo=modo,
+                timeout_s=timeout,
+                ordenar=ordenar,
+                categoria=categoria,
+                somente_estoque=em_estoque,
+            )
             print(resposta.model_dump_json(indent=2) if json else formatar_consulta(resposta))
         else:
-            comparacao = cliente.comparar(itens, modo=modo, timeout_s=timeout)
+            comparacao = cliente.comparar(
+                [nome for nome, _ in analisados],
+                modo=modo,
+                timeout_s=timeout,
+                quantidades=[quantidade for _, quantidade in analisados],
+                categoria=categoria,
+                somente_estoque=em_estoque,
+            )
             print(comparacao.model_dump_json(indent=2) if json else formatar_comparacao(comparacao))
 
 
@@ -282,11 +361,15 @@ def _cmd_experimentos(args: argparse.Namespace) -> int:
 
     repeticoes = 5 if bool(args.rapido) else int(args.repeticoes)
     clientes = [1, 2, 4] if bool(args.rapido) else [int(c) for c in args.clientes]
+    workers = [8, 64] if bool(args.rapido) else [int(w) for w in args.workers]
+    rodadas = 2 if bool(args.rapido) else int(args.rodadas)
     relatorio = executar_experimentos(
         saida=cast("Path", args.saida),
         repeticoes=repeticoes,
         clientes=clientes,
         consultas_por_cliente=int(args.consultas_por_cliente),
+        rodadas=rodadas,
+        workers=workers,
     )
     print(relatorio)
     return 0

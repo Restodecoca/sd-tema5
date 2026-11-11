@@ -1,46 +1,31 @@
 # Modelagem — Agregador de Preços de Farmácias
 
 **Tema 5 — Sistemas Distribuídos**  
-Os diagramas usam Mermaid, renderizável no GitHub, VS Code e na maioria dos
-visualizadores Markdown.
+Os diagramas de arquitetura, sequência, implantação e dados usam Mermaid,
+renderizável no GitHub, VS Code e na maioria dos visualizadores Markdown; o
+diagrama de casos de uso é uma imagem PNG gerada por script.
 
 ## 1. Diagrama de casos de uso
 
-> Diagrama simplificado em Mermaid (flowchart) para manter a documentação
-> renderizável no GitHub. Os atores, casos de uso e relacionamentos seguem a
-> semântica de UML; a notação gráfica é uma simplificação.
+Diagrama UML em notação padrão (atores, fronteira do sistema, elipses,
+associações e relações `«include»`/`«extend»`), gerado por
+`uv run python scripts/gerar_diagramas.py`, pois o Mermaid não possui diagrama
+de casos de uso.
 
-```mermaid
-flowchart LR
-    U([Usuário])
-    A([Apresentador])
+![Diagrama de casos de uso UML](diagramas/casos-de-uso.png)
 
-    subgraph Sistema["Agregador de Preços de Farmácias"]
-        UC01(UC01 · Consultar preço de produto)
-        UC02(UC02 · Comparar cesta)
-        UC03(UC03 · Consultar no modo sequencial)
-        UC04(UC04 · Consultar no modo concorrente)
-        UC05(UC05 · Tratar farmácia indisponível)
-        UC06(UC06 · Aplicar timeout por fonte)
-        UC07(UC07 · Consultar estatísticas)
-        UC08(UC08 · Demonstrar com processos independentes)
-    end
+**Atores:** *Usuário* e *Apresentador/Administrador* iniciam casos de uso; o
+*Serviço de Farmácia* é um ator secundário (sistema externo consultado pelo
+agregador). O agregador faz parte do sistema, não é um ator.
 
-    U --> UC01
-    U --> UC02
-    U --> UC03
-    U --> UC04
-    A --> UC07
-    A --> UC08
-    UC01 -.-> UC05
-    UC01 -.-> UC06
-    UC02 -.-> UC05
-    UC02 -.-> UC06
-    UC04 -.-> UC06
-```
+**Relações:**
 
-**Relações:** UC01/UC02 incluem tratamento de falhas e timeout; UC03 e UC04 são
-variações do modo de execução; UC07/UC08 apoiam a avaliação e a apresentação.
+- UC02 `«include»` UC01: comparar uma cesta executa a consulta de preço para cada
+  item e depois calcula o ranking.
+- UC03 e UC04 `«extend»` UC01: variações opcionais do modo de execução.
+- UC05 e UC06 `«extend»` UC01: tratamento de falha e de timeout, acionados apenas
+  quando uma fonte está indisponível ou lenta.
+- UC07 e UC08 apoiam a avaliação e a apresentação.
 
 ## 2. Diagrama de componentes (arquitetura)
 

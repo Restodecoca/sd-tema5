@@ -57,6 +57,16 @@ JSON pode conter acentos e textos com espaços normalmente.
 | `produto` | string | sim | 1–200 caracteres, sem espaços nas bordas |
 | `modo` | string | não | `"concorrente"` (padrão) ou `"sequencial"` |
 | `timeout_s` | número | não | 0,05–30,0; padrão 2,0 |
+| `ordenar` | string | não | `"preco"` (padrão, menor primeiro), `"nome"` (A–Z) ou `"estoque"` (maior primeiro) |
+| `categoria` | string | não | filtra por categoria (`medicamentos`, `saude`, `higiene`); ignora caixa e acentos |
+| `somente_estoque` | booleano | não | `true` descarta produtos sem unidades em estoque; padrão `false` |
+
+Exemplo com ordenação e filtros:
+
+```json
+{"op": "consultar", "produto": "protetor", "ordenar": "estoque",
+ "categoria": "higiene", "somente_estoque": true}
+```
 
 > O valor padrão do agregador é 2 s. Nos experimentos de indisponibilidade, o
 > cliente envia `timeout_s: 0.2` para provocar o timeout de forma controlada;
@@ -67,13 +77,23 @@ JSON pode conter acentos e textos com espaços normalmente.
 ```json
 {
   "op": "comparar",
-  "produtos": ["arroz", "feijao", "leite", "dipirona"],
+  "produtos": ["dipirona", "paracetamol", "protetor", "escova"],
   "modo": "concorrente",
   "timeout_s": 2.0
 }
 ```
 
 `produtos` aceita de 1 a 10 itens; cada item segue a mesma regra de `produto`.
+
+Campos opcionais, além de `modo` e `timeout_s`:
+
+| Campo | Tipo | Regra |
+| --- | --- | --- |
+| `quantidades` | lista de inteiros | 1–999 cada; mesmo tamanho de `produtos` (senão `requisicao_invalida`); padrão 1 de cada |
+| `categoria`, `somente_estoque`, `ordenar` | | iguais aos de `consultar` |
+
+Com `"quantidades": [3, 2]` para `["dipirona", "soro"]`, o `total_centavos` de cada fonte
+soma `preço × quantidade` (3 dipironas e 2 soros).
 
 ### 3.3 Requisição `ping`
 
@@ -133,8 +153,8 @@ Resposta (exemplo):
       "consulta": "dipirona",
       "nome": "Dipirona Monoidratada 500mg 20cp",
       "categoria": "medicamentos",
-      "preco_centavos": 490,
-      "estoque": 40
+      "preco_centavos": 430,
+      "estoque": 35
     }
   ],
   "melhor": {
@@ -142,8 +162,8 @@ Resposta (exemplo):
     "consulta": "dipirona",
     "nome": "Dipirona Monoidratada 500mg 20cp",
     "categoria": "medicamentos",
-    "preco_centavos": 490,
-    "estoque": 40
+    "preco_centavos": 430,
+    "estoque": 35
   },
   "por_fonte": [
     {
@@ -154,7 +174,8 @@ Resposta (exemplo):
         {
           "consulta": "dipirona",
           "nome": "Dipirona Monoidratada 500mg 20cp",
-          "preco_centavos": 490
+          "preco_centavos": 430,
+          "quantidade": 1
         }
       ]
     }
@@ -176,18 +197,19 @@ Em `comparar`, `ranking` e `melhor_por_item` são preenchidos:
 {
   "ranking": [
     {
-      "fonte": "Farmácia Saúde",
-      "total_centavos": 2670,
+      "fonte": "Drogaria Popular",
+      "total_centavos": 5810,
       "completo": true,
       "itens_faltantes": []
     }
   ],
   "melhor_por_item": [
     {
-      "consulta": "arroz",
-      "fonte": "Drogaria Bem-Estar",
-      "nome": "Arroz Integral 1kg",
-      "preco_centavos": 800
+      "consulta": "protetor",
+      "fonte": "Farmácia Saúde",
+      "nome": "Protetor Solar FPS 50 200ml",
+      "preco_centavos": 3710,
+      "quantidade": 1
     }
   ]
 }
@@ -195,11 +217,17 @@ Em `comparar`, `ranking` e `melhor_por_item` são preenchidos:
 
 **Semântica dos campos principais:**
 
-- `resultados`: todas as linhas encontradas, ordenadas por `preco_centavos`.
-- `melhor`: a linha de menor preço entre todas as fontes (ou `null`).
+- `resultados`: todas as linhas encontradas, ordenadas pelo critério `ordenar`
+  (padrão: `preco_centavos`).
+- `melhor`: a linha de menor preço entre todas as fontes (ou `null`), qualquer que
+  seja o critério de ordenação.
+- `quantidade` (em `por_fonte.itens` e `melhor_por_item`): unidades pedidas do item (1 se
+  `quantidades` for omitido); `preco_centavos` é sempre o preço unitário.
 - `por_fonte.itens`: o menor preço de cada termo pesquisado naquela fonte.
 - `falhas`: uma entrada por fonte que não respondeu; `tipo` é `conexao`,
-  `timeout`, `protocolo` ou `servico`.
+  `timeout`, `protocolo` ou `servico`. No modo concorrente a consulta não passa de
+  `timeout_s` (mais 0,1 s de folga): a fonte que não respondeu nesse prazo vira falha
+  `timeout` e as demais são devolvidas (resposta parcial).
 - `tempos.total_ms`: tempo de parede medido no agregador.
 - `tempos.sequencial_equivalente_ms`: soma dos tempos individuais das fontes,
   útil para estimar o custo da estratégia sequencial.
@@ -212,7 +240,7 @@ Em `comparar`, `ranking` e `melhor_por_item` são preenchidos:
 ### 4.1 Busca
 
 ```json
-{"op": "buscar", "produto": "arroz", "limite": 20}
+{"op": "buscar", "produto": "dipirona", "limite": 20}
 ```
 
 | Campo | Tipo | Obrigatório | Regra |
@@ -220,6 +248,7 @@ Em `comparar`, `ranking` e `melhor_por_item` são preenchidos:
 | `op` | string | sim | `"buscar"` |
 | `produto` | string | sim | 1–200 caracteres |
 | `limite` | inteiro | não | 1–100; padrão 20 |
+| `ordenar`, `categoria`, `somente_estoque` | | como em `consultar`; os filtros valem antes do `limite` |
 
 Resposta:
 
@@ -228,13 +257,13 @@ Resposta:
   "status": "ok",
   "op": "buscar",
   "fonte": "Farmácia Saúde",
-  "produto": "arroz",
+  "produto": "dipirona",
   "resultados": [
     {
-      "nome": "Arroz Integral 1kg",
-      "categoria": "alimentos",
-      "preco_centavos": 890,
-      "estoque": 8
+      "nome": "Dipirona Monoidratada 500mg 20cp",
+      "categoria": "medicamentos",
+      "preco_centavos": 430,
+      "estoque": 35
     }
   ],
   "tempo_ms": 0.42
@@ -299,7 +328,7 @@ No agregador, falhas de fonte **não** são erros da requisição: a resposta é
 ```bash
 uv run sd-tema5 cliente --porta 9000 --produto dipirona --modo concorrente
 uv run sd-tema5 cliente --porta 9000 --produto dipirona --modo sequencial
-uv run sd-tema5 cliente --porta 9000 --produtos arroz feijao leite dipirona
+uv run sd-tema5 cliente --porta 9000 --produtos dipirona paracetamol protetor escova
 uv run sd-tema5 cliente --porta 9000 --stats
 uv run sd-tema5 cliente --porta 9000 --produto dipirona --json
 ```

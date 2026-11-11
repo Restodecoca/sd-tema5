@@ -89,3 +89,43 @@ def test_validar_requisicoes_do_agregador_rejeitam_invalidos(
 ) -> None:
     with pytest.raises(ErroRequisicao):
         validar_requisicao_agregador(mensagem)
+
+
+def test_comparar_aceita_quantidades_e_filtros() -> None:
+    requisicao = validar_requisicao_agregador(
+        {
+            "op": "comparar",
+            "produtos": ["dipirona", "soro"],
+            "quantidades": [2, 3],
+            "categoria": "medicamentos",
+            "somente_estoque": True,
+        }
+    )
+    assert isinstance(requisicao, Comparar)
+    assert requisicao.quantidades == [2, 3]
+    assert requisicao.categoria == "medicamentos"
+    assert requisicao.somente_estoque is True
+    assert requisicao.ordenar == "preco"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"quantidades": [1]},
+        {"quantidades": [0, 1]},
+        {"quantidades": [1, 1000]},
+        {"ordenar": "cor"},
+        {"categoria": "  "},
+    ],
+)
+def test_comparar_rejeita_quantidades_e_filtros_invalidos(extra: dict[str, object]) -> None:
+    with pytest.raises(ErroRequisicao):
+        validar_requisicao_agregador({"op": "comparar", "produtos": ["dipirona", "soro"], **extra})
+
+
+def test_consultar_aceita_criterio_de_ordenacao() -> None:
+    requisicao = validar_requisicao_agregador(
+        {"op": "consultar", "produto": "dipirona", "ordenar": "estoque"}
+    )
+    assert isinstance(requisicao, Consultar)
+    assert requisicao.ordenar == "estoque"

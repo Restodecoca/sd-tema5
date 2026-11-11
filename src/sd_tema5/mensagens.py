@@ -8,7 +8,7 @@ o restante do codigo trabalhe com objetos tipados e ja normalizados.  O
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Annotated, Literal, TypeAlias
+from typing import Annotated, Literal, Self, TypeAlias
 
 from pydantic import (
     BaseModel,
@@ -17,6 +17,7 @@ from pydantic import (
     StringConstraints,
     TypeAdapter,
     ValidationError,
+    model_validator,
 )
 
 from sd_tema5.protocolo import ErroRequisicao
@@ -25,6 +26,7 @@ __all__ = [
     "BuscaFarmacia",
     "Comparar",
     "Consultar",
+    "Criterio",
     "ErroRequisicao",
     "InfoFarmacia",
     "Modo",
@@ -40,6 +42,7 @@ Texto = Annotated[
     StringConstraints(strip_whitespace=True, min_length=1, max_length=200),
 ]
 Modo: TypeAlias = Literal["sequencial", "concorrente"]
+Criterio: TypeAlias = Literal["preco", "nome", "estoque"]
 Timeout = Annotated[float, Field(ge=0.05, le=30.0)]
 
 
@@ -47,7 +50,17 @@ class _Mensagem(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class BuscaFarmacia(_Mensagem):
+class _Filtros(_Mensagem):
+    """Criterio de ordenacao e filtros opcionais de uma busca."""
+
+    ordenar: Criterio = "preco"
+    """``preco`` e ``nome`` em ordem crescente; ``estoque`` do maior para o menor."""
+    categoria: Texto | None = None
+    somente_estoque: bool = False
+    """Quando verdadeiro, descarta produtos sem unidades em estoque."""
+
+
+class BuscaFarmacia(_Filtros):
     """Pedido de busca de um produto em uma farmacia."""
 
     op: Literal["buscar"]
@@ -74,7 +87,7 @@ RequisicaoFarmacia: TypeAlias = Annotated[
 RequisicaoFarmaciaBase: TypeAlias = BuscaFarmacia | Ping | InfoFarmacia
 
 
-class Consultar(_Mensagem):
+class Consultar(_Filtros):
     """Pedido de consulta de um unico produto ao agregador."""
 
     op: Literal["consultar"]
@@ -83,13 +96,21 @@ class Consultar(_Mensagem):
     timeout_s: Timeout = 2.0
 
 
-class Comparar(_Mensagem):
+class Comparar(_Filtros):
     """Pedido de comparacao de uma lista de produtos ao agregador."""
 
     op: Literal["comparar"]
     produtos: Annotated[list[Texto], Field(min_length=1, max_length=10)]
+    quantidades: list[Annotated[int, Field(ge=1, le=999)]] | None = None
+    """Unidades de cada produto, na mesma ordem de ``produtos`` (padrao: 1 de cada)."""
     modo: Modo = "concorrente"
     timeout_s: Timeout = 2.0
+
+    @model_validator(mode="after")
+    def _validar_quantidades(self) -> Self:
+        if self.quantidades is not None and len(self.quantidades) != len(self.produtos):
+            raise ValueError("quantidades deve ter o mesmo tamanho de produtos")
+        return self
 
 
 class PingAgregador(_Mensagem):
@@ -176,6 +197,7 @@ class ItemFonte(_Mensagem):
     consulta: str
     nome: str
     preco_centavos: int = Field(gt=0)
+    quantidade: int = Field(default=1, ge=1)
 
 
 class ResultadoFonte(_Mensagem):
@@ -205,6 +227,7 @@ class MelhorItem(_Mensagem):
     fonte: str
     nome: str
     preco_centavos: int = Field(gt=0)
+    quantidade: int = Field(default=1, ge=1)
 
 
 class RankingFonte(_Mensagem):

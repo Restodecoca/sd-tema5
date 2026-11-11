@@ -2,7 +2,7 @@
 
 O banco e criado uma unica vez (semeadura) e consultado em modo somente
 leitura pelos servicos.  A busca usa FTS5 com prefixo, o que permite
-encontrar "arroz" em "Arroz Branco Tipo 1 5kg" sem varrer a tabela.
+encontrar "dipirona" em "Dipirona Monoidratada 500mg 20cp" sem varrer a tabela.
 """
 
 from __future__ import annotations
@@ -21,14 +21,29 @@ from sd_tema5.normalizacao import normalizar
 VERSAO_ESQUEMA: Final = "1"
 OPERADORES_FTS: Final = frozenset({"and", "or", "not", "near"})
 LIMITE_MAXIMO_BUSCA: Final = 100
-SQL_BUSCA: Final = """
-            SELECT p.id, p.nome, p.categoria, p.preco_centavos, p.estoque
-            FROM produtos_fts
-            JOIN produtos AS p ON p.id = produtos_fts.rowid
-            WHERE produtos_fts MATCH ?
-            ORDER BY p.preco_centavos ASC, p.nome ASC
-            LIMIT ?
-            """
+ORDEM_SQL: Final = {
+    "preco": "p.preco_centavos ASC, p.nome ASC",
+    "nome": "p.nome ASC, p.preco_centavos ASC",
+    "estoque": "p.estoque DESC, p.preco_centavos ASC, p.nome ASC",
+}
+
+
+def _sql_busca(ordenar: str, *, categoria: bool, somente_estoque: bool) -> str:
+    """Monta o SELECT da busca; so ``ORDEM_SQL`` (lista fechada) entra no texto."""
+    condicoes = ["produtos_fts MATCH ?"]
+    if categoria:
+        condicoes.append("lower(p.categoria) = ?")
+    if somente_estoque:
+        condicoes.append("p.estoque > 0")
+    return (
+        "SELECT p.id, p.nome, p.categoria, p.preco_centavos, p.estoque "
+        "FROM produtos_fts JOIN produtos AS p ON p.id = produtos_fts.rowid "
+        f"WHERE {' AND '.join(condicoes)} "
+        f"ORDER BY {ORDEM_SQL[ordenar]} LIMIT ?"
+    )
+
+
+SQL_BUSCA: Final = _sql_busca("preco", categoria=False, somente_estoque=False)
 SQL_CONTAGEM: Final = "SELECT COUNT(*) AS total FROM produtos"
 SQL_NOME_FARMACIA: Final = "SELECT valor FROM meta WHERE chave = 'farmacia_nome'"
 PRAGMAS_LEITURA: Final = (
@@ -205,15 +220,38 @@ class BancoFarmacia:
             self._conexoes[ident] = conexao
         return conexao
 
-    def buscar(self, termo: str, *, limite: int = 20) -> list[Produto]:
-        """Busca produtos por prefixo FTS5, ordenados do menor para o maior preco."""
+    def buscar(
+        self,
+        termo: str,
+        *,
+        limite: int = 20,
+        ordenar: str = "preco",
+        categoria: str | None = None,
+        somente_estoque: bool = False,
+    ) -> list[Produto]:
+        """Busca produtos por prefixo FTS5.
+
+        ``ordenar`` aceita ``preco`` (padrao, menor primeiro), ``nome`` ou
+        ``estoque`` (maior primeiro). ``categoria`` e ``somente_estoque``
+        filtram no proprio SQL, antes do ``LIMIT``.
+        """
         if limite <= 0:
             return []
+        if ordenar not in ORDEM_SQL:
+            raise ValueError(f"criterio de ordenacao desconhecido: {ordenar!r}")
         expressao = _consulta_fts(termo)
         if not expressao:
             return []
         limite = min(limite, LIMITE_MAXIMO_BUSCA)
-        linhas = self._conexao().execute(SQL_BUSCA, (expressao, limite)).fetchall()
+        categoria_normalizada = normalizar(categoria) if categoria else ""
+        parametros: list[object] = [expressao]
+        if categoria_normalizada:
+            parametros.append(categoria_normalizada)
+        parametros.append(limite)
+        sql = _sql_busca(
+            ordenar, categoria=bool(categoria_normalizada), somente_estoque=somente_estoque
+        )
+        linhas = self._conexao().execute(sql, parametros).fetchall()
         return [
             Produto(
                 id=int(linha["id"]),
@@ -235,7 +273,7 @@ class BancoFarmacia:
         linha = self._conexao().execute(SQL_NOME_FARMACIA).fetchone()
         return str(linha["valor"]) if linha is not None else "Farmácia"
 
-    def explicar_consultas(self, termo: str = "arroz") -> list[PlanoConsulta]:
+    def explicar_consultas(self, termo: str = "dipirona") -> list[PlanoConsulta]:
         """Devolve ``EXPLAIN QUERY PLAN`` das consultas executadas em producao."""
         expressao = _consulta_fts(termo) or _consulta_fts("produto")
         consultas: list[tuple[str, str, tuple[object, ...]]] = [

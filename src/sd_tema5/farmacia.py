@@ -9,6 +9,7 @@ agregador simultaneamente.
 from __future__ import annotations
 
 import logging
+import random
 import socket
 import socketserver
 import threading
@@ -49,6 +50,8 @@ class ConfiguracaoFarmacia(BaseModel):
     host: str = "127.0.0.1"
     porta: Annotated[int, Field(ge=0, le=65535)] = 9100
     latencia_ms: Annotated[float, Field(ge=0.0, le=60_000.0)] = 0.0
+    jitter_ms: Annotated[float, Field(ge=0.0, le=60_000.0)] = 0.0
+    """Variacao aleatoria uniforme (+/-) aplicada a latencia de cada busca."""
 
 
 class ServicoFarmacia:
@@ -137,13 +140,26 @@ class ServicoFarmacia:
         """Fecha a conexao SQLite da thread do handler atual."""
         self._banco.fechar_conexao_da_thread()
 
+    def _espera_ms(self) -> float:
+        """Latencia artificial desta busca: base mais jitter uniforme, nunca negativa."""
+        jitter = self._configuracao.jitter_ms
+        variacao = random.uniform(-jitter, jitter) if jitter > 0 else 0.0
+        return max(0.0, self._latencia_ms + variacao)
+
     def processar(self, requisicao: RequisicaoFarmaciaBase) -> RespostaFarmacia:
         """Executa uma requisicao validada e mede o tempo de processamento."""
         inicio = time.perf_counter()
         if isinstance(requisicao, BuscaFarmacia):
-            if self._latencia_ms > 0:
-                time.sleep(self._latencia_ms / 1000.0)
-            produtos = self._banco.buscar(requisicao.produto, limite=requisicao.limite)
+            espera_ms = self._espera_ms()
+            if espera_ms > 0:
+                time.sleep(espera_ms / 1000.0)
+            produtos = self._banco.buscar(
+                requisicao.produto,
+                limite=requisicao.limite,
+                ordenar=requisicao.ordenar,
+                categoria=requisicao.categoria,
+                somente_estoque=requisicao.somente_estoque,
+            )
             tempo_ms = (time.perf_counter() - inicio) * 1000.0
             return RespostaBusca(
                 fonte=self._nome,

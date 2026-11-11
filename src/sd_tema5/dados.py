@@ -38,31 +38,35 @@ class FarmaciaSeed:
 
 
 CATALOGO: tuple[ProdutoBase, ...] = (
-    ProdutoBase("arroz", "Arroz Branco Tipo 1 5kg", "alimentos", 2490, 18),
-    ProdutoBase("arroz_integral", "Arroz Integral 1kg", "alimentos", 890, 11),
-    ProdutoBase("feijao", "Feijão Carioca 1kg", "alimentos", 799, 24),
-    ProdutoBase("leite", "Leite Integral 1L", "alimentos", 549, 30),
-    ProdutoBase("cafe", "Café Torrado e Moído 500g", "alimentos", 1899, 14),
-    ProdutoBase("acucar", "Açúcar Refinado 1kg", "alimentos", 459, 27),
-    ProdutoBase("oleo", "Óleo de Soja 900ml", "alimentos", 699, 19),
-    ProdutoBase("macarrao", "Macarrão Espaguete 500g", "alimentos", 459, 22),
-    ProdutoBase("sabonete", "Sabonete Glicerinado 90g", "higiene", 299, 35),
-    ProdutoBase("shampoo", "Shampoo Anticaspa 400ml", "higiene", 1599, 9),
-    ProdutoBase("pasta_dental", "Creme Dental 90g", "higiene", 399, 28),
     ProdutoBase("dipirona", "Dipirona Monoidratada 500mg 20cp", "medicamentos", 499, 40),
     ProdutoBase("paracetamol", "Paracetamol 750mg 20cp", "medicamentos", 899, 26),
     ProdutoBase("ibuprofeno", "Ibuprofeno 400mg 10cp", "medicamentos", 799, 21),
-    ProdutoBase("alcool", "Álcool Etílico 70% 500ml", "higiene", 599, 17),
-    ProdutoBase("fralda", "Fralda Descartável Tam. M 30un", "higiene", 4999, 8),
+    ProdutoBase("omeprazol", "Omeprazol 20mg 28cp", "medicamentos", 1290, 22),
+    ProdutoBase("loratadina", "Loratadina 10mg 12cp", "medicamentos", 1190, 19),
+    ProdutoBase("vitamina_c", "Vitamina C 1g Efervescente 10cp", "saude", 1490, 14),
+    ProdutoBase("soro", "Soro Fisiológico 0,9% 500ml", "saude", 690, 25),
+    ProdutoBase("curativo", "Curativo Adesivo Transparente 40un", "saude", 790, 17),
     ProdutoBase("termometro", "Termômetro Digital", "saude", 2599, 6),
+    ProdutoBase("alcool", "Álcool Etílico 70% 500ml", "higiene", 599, 17),
+    ProdutoBase("sabonete", "Sabonete Glicerinado 90g", "higiene", 299, 35),
+    ProdutoBase("shampoo", "Shampoo Anticaspa 400ml", "higiene", 1599, 9),
+    ProdutoBase("pasta_dental", "Creme Dental 90g", "higiene", 399, 28),
+    ProdutoBase("escova_dental", "Escova Dental Macia", "higiene", 790, 30),
+    ProdutoBase("desodorante", "Desodorante Aerosol 150ml", "higiene", 1490, 23),
+    ProdutoBase("protetor_solar", "Protetor Solar FPS 50 200ml", "higiene", 3990, 12),
+    ProdutoBase("fralda", "Fralda Descartável Tam. M 30un", "higiene", 4999, 8),
 )
 
 FARMACIAS: tuple[FarmaciaSeed, ...] = (
     FarmaciaSeed("a", "Farmácia Saúde", 100, ("shampoo", "termometro")),
-    FarmaciaSeed("b", "Drogaria Popular", 97, ("acucar", "fralda")),
+    FarmaciaSeed("b", "Drogaria Popular", 97, ("curativo", "fralda")),
     FarmaciaSeed("c", "Farmácia Central", 103, ("sabonete", "ibuprofeno")),
-    FarmaciaSeed("d", "Drogaria Bem-Estar", 99, ("cafe", "pasta_dental")),
+    FarmaciaSeed("d", "Drogaria Bem-Estar", 99, ("desodorante", "pasta_dental")),
 )
+
+# Cesta usada na demonstracao e nos exemplos: termos de busca presentes nas
+# quatro farmacias (nenhum deles consta em ``produtos_ausentes``).
+CESTA_DEMO: tuple[str, ...] = ("dipirona", "paracetamol", "protetor", "escova")
 
 
 def farmacia_por_identificador(identificador: str) -> FarmaciaSeed | None:

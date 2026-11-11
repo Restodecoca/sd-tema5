@@ -63,16 +63,18 @@ TCP**, capaz de:
 
 ## 5. Casos de uso
 
+![Diagrama de casos de uso UML](diagramas/casos-de-uso.png)
+
 | Código | Caso de uso | Ator principal | Resultado |
 | --- | --- | --- | --- |
 | UC01 | Consultar preço de um produto | Usuário | Lista de preços das quatro farmácias, ordenada, com menor preço |
-| UC02 | Comparar uma cesta de produtos | Usuário | Ranking de farmácias por custo total e melhor opção por item |
-| UC03 | Consultar no modo sequencial | Usuário/Apresentador | Resultado igual ao concorrente, com tempo maior quando há latência |
-| UC04 | Consultar no modo concorrente | Usuário/Apresentador | Consultas simultâneas com threads e tempo próximo da fonte mais lenta |
-| UC05 | Tratar farmácia indisponível | Agregador | Resposta parcial com as fontes saudáveis e registro da falha |
-| UC06 | Tratar farmácia lenta | Agregador | Timeout por fonte, sem bloquear as demais |
-| UC07 | Consultar estatísticas | Apresentador | Contadores de consultas, modos, falhas e reuso do pool |
-| UC08 | Demonstrar o sistema | Apresentador | Quatro farmácias e agregador em processos separados, consultas reais |
+| UC02 | Comparar uma cesta de produtos (`«include»` UC01) | Usuário | Ranking de farmácias por custo total e melhor opção por item |
+| UC03 | Consultar no modo sequencial (`«extend»` UC01) | Usuário | Resultado igual ao concorrente, com tempo maior quando há latência |
+| UC04 | Consultar no modo concorrente (`«extend»` UC01) | Usuário | Consultas simultâneas com threads e tempo próximo da fonte mais lenta |
+| UC05 | Tratar farmácia indisponível (`«extend»` UC01) | Sistema (ator secundário: Serviço de Farmácia) | Resposta parcial com as fontes saudáveis e registro da falha |
+| UC06 | Tratar farmácia lenta (`«extend»` UC01) | Sistema (ator secundário: Serviço de Farmácia) | Timeout por fonte, sem bloquear as demais |
+| UC07 | Consultar estatísticas | Apresentador/Administrador | Contadores de consultas, modos, falhas e reuso do pool |
+| UC08 | Demonstrar o sistema | Apresentador/Administrador | Quatro farmácias e agregador em processos separados, consultas reais |
 
 ### 5.1 Detalhamento do UC01 — Consultar preço
 
@@ -108,17 +110,21 @@ farmácia criado.
 | RF03 | O sistema deve executar consultas sequenciais. | Essencial | Modo `sequencial` consulta uma fonte após a outra |
 | RF04 | O sistema deve executar consultas concorrentes com threads. | Essencial | Modo `concorrente` dispara uma thread por fonte |
 | RF05 | O sistema deve consolidar os resultados em uma única resposta. | Essencial | Resposta contém todas as linhas e a fonte de cada preço |
-| RF06 | O sistema deve ordenar os resultados pelo menor preço. | Essencial | Lista consolidada é não decrescente em `preco_centavos` |
+| RF06 | O sistema deve ordenar os resultados por um critério definido; o padrão é o menor preço. | Essencial | Por padrão, a lista consolidada é não decrescente em `preco_centavos` (ver RF17 para os demais critérios) |
 | RF07 | O sistema deve identificar o menor preço e a farmácia vencedora. | Essencial | Campo `melhor` preenchido com a menor linha |
 | RF08 | O sistema deve comparar uma lista de produtos e calcular o custo total por farmácia. | Desejável (evolução) | Campo `ranking` ordenado por `total_centavos`; fontes incompletas sinalizadas |
 | RF09 | O sistema deve identificar a melhor opção por item em uma cesta. | Desejável (evolução) | Campo `melhor_por_item` com uma entrada por produto encontrado |
 | RF10 | O sistema deve registrar o tempo de cada fonte e o tempo total. | Essencial | Campos `tempos.por_fonte`, `total_ms` e `sequencial_equivalente_ms` |
-| RF11 | O sistema deve atender múltiplos clientes simultaneamente. | Essencial | Experimento com 16 clientes termina sem erros |
+| RF11 | O sistema deve atender múltiplos clientes simultaneamente. | Essencial | Experimento com até 64 clientes simultâneos termina sem erros |
 | RF12 | O sistema deve tratar farmácia indisponível sem abortar a consulta. | Essencial | Resposta `ok` com falha registrada e resultados parciais |
 | RF13 | O sistema deve aplicar timeout por fonte. | Essencial | Fonte lenta gera falha `timeout` e não bloqueia as demais |
 | RF14 | O sistema deve validar mensagens e responder erros padronizados. | Essencial | JSON inválido/campos ausentes geram `status: erro` com código |
 | RF15 | O sistema deve expor estatísticas de uso e do pool de conexões. | Desejável | Operação `stats` retorna contadores e configuração |
 | RF16 | O sistema deve oferecer uma demonstração com processos independentes. | Desejável | `sd-tema5 demo` sobe quatro farmácias e o agregador |
+| RF17 | O sistema deve permitir escolher o critério de ordenação da consulta (preço, nome ou estoque). | Opcional | Campo `ordenar`; `melhor` continua sendo a linha de menor preço em qualquer critério |
+| RF18 | O sistema deve permitir filtrar por categoria e por disponibilidade em estoque. | Opcional | Campos `categoria` e `somente_estoque`, aplicados no SQL da farmácia antes do `LIMIT` |
+| RF19 | O sistema deve aceitar quantidades na comparação de uma cesta. | Opcional | Campo `quantidades`; o `total_centavos` de cada fonte soma `preco × quantidade` |
+| RF20 | O sistema deve devolver resposta parcial dentro do prazo da consulta, mesmo que algo fora da fonte bloqueie. | Desejável | No modo concorrente, fonte sem resposta até `timeout_s` vira falha `timeout` e as demais são devolvidas |
 
 ## 7. Requisitos não funcionais
 
@@ -161,6 +167,11 @@ farmácia criado.
 9. Os experimentos geram pelo menos duas tabelas e dois gráficos.
 10. Documentação de requisitos, protocolo, modelagem, relatório e slides está
     presente em `docs/`.
+11. `sd-tema5 cliente --produtos dipirona:3 soro:2` pondera o total pelas quantidades, e
+    `--produto protetor --ordenar estoque --categoria higiene --em-estoque` ordena e
+    filtra a consulta.
+12. Reiniciar uma farmácia na mesma porta não deixa falhas residuais no agregador: a
+    consulta seguinte já devolve as quatro fontes.
 
 ## 10. Rastreabilidade requisito → implementação → teste
 
@@ -175,9 +186,12 @@ farmácia criado.
 | RF12, RF13 | `_consultar_fonte`, `_classificar_erro` | `test_agregador.py` (fonte desligada/lenta) |
 | RF14 | `mensagens.py`, `protocolo.py` | `test_mensagens.py`, `test_protocolo.py`, `test_farmacia.py` |
 | RF15 | `ServicoAgregador.estatisticas` | `test_agregador.py` (estatísticas e pool) |
+| RF17, RF18 | `banco.py` (`buscar`), `agregador.py`, `mensagens.py` (`_Filtros`) | `test_banco.py`, `test_farmacia.py`, `test_mensagens.py`, `test_agregador.py` |
+| RF19 | `agregador.py` (`_ranking`), `cliente.py` (`analisar_produto`) | `test_agregador.py`, `test_cli.py` |
+| RF20 | `agregador.py` (`_consultar_concorrente`, `PoolConexoes`) | `test_agregador.py` (prazo global e recuperação do pool) |
 | RF16 | `demo.py`, `cli.py` | execução manual documentada |
 | RNF01–RNF03 | sockets, threads, servidores | testes de integração com portas reais |
-| RNF05 | `experimentos.py`, `graficos.py` | `docs/experimentos.md` |
+| RNF05 | `experimentos.py`, `demo.py`, `graficos.py`, `estatistica.py` | `docs/experimentos.md` (IC95%); `test_experimentos.py` (fonte morta durante a consulta) |
 | RNF06 | configuração `mypy`/`pyright` | execução no CI local |
 | RNF07 | `banco.py` (WAL, FTS5, somente leitura) | `EXPLAIN QUERY PLAN` revisado nos testes |
 | RNF09 | `docs/protocolo.md` | exemplos e códigos de erro |

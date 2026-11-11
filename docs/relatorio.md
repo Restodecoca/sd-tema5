@@ -16,11 +16,12 @@ próprio banco SQLite. O agregador recebe consultas de múltiplos clientes,
 executa as buscas de forma sequencial ou concorrente e consolida os resultados,
 identificando o menor preço e o menor custo total de uma cesta. O sistema
 também trata falhas e timeouts de fontes individuais, registra tempos e expõe
-estatísticas de uso. Os experimentos mostram que, com latência artificial de
-100 ms por fonte, a consulta concorrente é aproximadamente **3,94×** mais rápida
-que a sequencial; com 200 ms, o ganho chega a **3,97×**. Uma fonte desligada ou
+estatísticas de uso. Oito experimentos, com intervalos de confiança de 95%, mostram que, com latência artificial de
+100 ms por fonte, a consulta concorrente é aproximadamente **3,98×** mais rápida
+que a sequencial; com 200 ms, o ganho chega a **3,99×**. Com latências diferentes por
+farmácia o ganho segue a razão soma/máximo (1,87×). Uma fonte morta no meio da consulta, desligada ou
 lenta não impede a resposta: o agregador devolve os resultados das fontes
-saudáveis e registra a falha. O código é validado por **118 testes
+saudáveis e registra a falha. O código é validado por **152 testes
 automatizados**, `mypy` strict, `pyright` strict e Ruff.
 
 ## 1. Introdução
@@ -50,14 +51,14 @@ documentação e análise experimental).
 
 ### 1.2 Escopo
 
-O catálogo é simulado e inclui produtos de alimentos, higiene, medicamentos e
-saúde. Não há integração com farmácias reais, pagamento ou autenticação. O
+O catálogo é simulado e inclui medicamentos, produtos de saúde e higiene pessoal
+(17 itens, com duas ausências diferentes por farmácia). Não há integração com farmácias reais, pagamento ou autenticação. O
 frontend Streamlit é um extra de demonstração; a interface principal é a CLI.
 O documento completo de requisitos está em [`requisitos.md`](requisitos.md).
 
 ## 2. Requisitos e modelagem
 
-### 2.1 Requisitos funcionais essenciais
+### 2.1 Requisitos funcionais
 
 | Código | Requisito |
 | --- | --- |
@@ -66,7 +67,7 @@ O documento completo de requisitos está em [`requisitos.md`](requisitos.md).
 | RF03 | Executar consultas sequenciais |
 | RF04 | Executar consultas concorrentes com threads |
 | RF05 | Consolidar os resultados em uma resposta única |
-| RF06 | Ordenar os resultados pelo menor preço |
+| RF06 | Ordenar os resultados por um critério definido (padrão: menor preço) |
 | RF07 | Identificar o menor preço e a farmácia vencedora |
 | RF08 | Comparar uma cesta e calcular o custo total por farmácia |
 | RF09 | Identificar a melhor opção por item |
@@ -77,6 +78,10 @@ O documento completo de requisitos está em [`requisitos.md`](requisitos.md).
 | RF14 | Validar mensagens e responder erros padronizados |
 | RF15 | Expor estatísticas de uso e do pool |
 | RF16 | Oferecer demonstração com processos independentes |
+| RF17 | Escolher o critério de ordenação (preço, nome ou estoque) — opcional |
+| RF18 | Filtrar por categoria e por disponibilidade em estoque — opcional |
+| RF19 | Aceitar quantidades na comparação de uma cesta — opcional |
+| RF20 | Devolver resposta parcial dentro do prazo da consulta — desejável |
 
 Os requisitos não funcionais incluem sockets TCP reais, concorrência com
 threads, atendimento de múltiplas conexões, tolerância a falhas, experimentos
@@ -87,10 +92,12 @@ reproduzíveis, tipagem estática e bancos leves. A rastreabilidade completa
 
 Os casos de uso principais são: consultar preço de um produto, comparar uma
 cesta, consultar nos modos sequencial e concorrente, tratar fonte
-indisponível/lenta, consultar estatísticas e demonstrar o sistema. O diagrama
-de casos de uso, os diagramas de componentes, sequência, implantação e o modelo
-de dados estão em [`modelagem.md`](modelagem.md). As figuras abaixo resumem a
-arquitetura e o fluxo principal no próprio relatório.
+indisponível/lenta, consultar estatísticas e demonstrar o sistema. As relações entre eles (`«include»`, `«extend»`), os diagramas de componentes,
+sequência, implantação e o modelo de dados estão em [`modelagem.md`](modelagem.md).
+A figura abaixo é o diagrama de casos de uso; em seguida, a arquitetura e o fluxo
+principal.
+
+![Diagrama de casos de uso UML](diagramas/casos-de-uso.png)
 
 ```mermaid
 flowchart LR
@@ -238,19 +245,33 @@ O agregador mantém:
 - um contador de consultas, modos e falhas protegido por lock.
 
 No modo concorrente, uma tarefa por farmácia é submetida ao executor e o
-agregador espera todas terminarem. No modo sequencial, as fontes são consultadas
-em ordem. O pool evita abrir uma conexão TCP nova a cada consulta; se uma
-conexão estiver quebrada, ela é descartada e uma nova é tentada uma vez. O
-timeout é aplicado no socket de cada fonte, de modo que uma farmácia lenta não
-bloqueie as demais.
+agregador espera as tarefas até o prazo da consulta (`timeout_s` mais 0,1 s de
+folga). No modo sequencial, as fontes são consultadas em ordem. O pool evita
+abrir uma conexão TCP nova a cada consulta (o experimento 7 mede o efeito). Se
+uma conexão estiver quebrada, ela é descartada **junto com todas as conexões
+ociosas da mesma fonte** — quando uma farmácia reinicia, todas ficam obsoletas
+de uma vez — e uma conexão nova é tentada uma vez. O timeout é aplicado no
+socket de cada fonte, de modo que uma farmácia lenta não bloqueie as demais; a
+espera por uma conexão livre do pool também respeita o prazo. Se algo ainda
+bloquear uma fonte além do prazo, ela vira falha `timeout` e as demais são
+devolvidas (resposta parcial).
+
+> **Defeito encontrado e corrigido.** Com várias conexões ociosas no pool, uma
+> farmácia reiniciada fazia a consulta seguinte falhar: as duas tentativas
+> gastavam-se em conexões obsoletas. O defeito foi reproduzido por um teste
+> (`test_pool_se_recupera_quando_a_fonte_volta_com_varias_conexoes_ociosas`)
+> antes da correção.
 
 A consolidação:
 
 1. coleta todas as linhas de todas as fontes;
-2. ordena por `preco_centavos`, nome e fonte;
-3. define `melhor` como a primeira linha;
-4. em uma cesta, calcula o menor preço de cada termo por fonte, soma os totais,
-   ordena o ranking e destaca fontes incompletas.
+2. ordena pelo critério pedido (`preco` por padrão, `nome` ou `estoque`);
+3. define `melhor` como a linha de menor preço, qualquer que seja a ordenação;
+4. em uma cesta, calcula o menor preço de cada termo por fonte, soma
+   `preço × quantidade`, ordena o ranking e destaca fontes incompletas.
+
+Os filtros de categoria e de estoque são enviados às farmácias e aplicados no
+SQL, antes do `LIMIT`, de modo que o limite nunca descarta itens válidos.
 
 ### 3.5 Tratamento de erros
 
@@ -259,6 +280,8 @@ A consolidação:
 - Campo inválido/ausente: resposta `requisicao_invalida` e conexão mantida.
 - Fonte desligada: falha `conexao`, resultados parciais.
 - Fonte lenta: falha `timeout`, resultados parciais.
+- Fonte sem resposta até o prazo global da consulta (por exemplo, pool sem
+  conexão livre): falha `timeout`, resultados parciais.
 - Resposta inválida de uma fonte: falha `protocolo`.
 - Erro inesperado na fonte: falha `servico`, sem derrubar o agregador.
 - Erro interno no agregador: resposta `interno`, serviço continua.
@@ -275,7 +298,9 @@ A CLI oferece:
 uv run sd-tema5 farmacia --identificador a --porta 9101
 uv run sd-tema5 agregador --porta 9000
 uv run sd-tema5 cliente --porta 9000 --produto dipirona --modo concorrente
-uv run sd-tema5 cliente --porta 9000 --produtos arroz feijao leite dipirona
+uv run sd-tema5 cliente --porta 9000 --produtos dipirona paracetamol protetor escova
+uv run sd-tema5 cliente --porta 9000 --produtos dipirona:3 soro:2        # quantidades
+uv run sd-tema5 cliente --porta 9000 --produto protetor --ordenar estoque --em-estoque
 uv run sd-tema5 cliente --porta 9000 --stats
 ```
 
@@ -286,7 +311,7 @@ protocolo TCP e serve para uma apresentação visual.
 
 ### 3.7 Qualidade e testes
 
-- 118 testes automatizados cobrem protocolo, banco, dados, farmácia,
+- 152 testes automatizados cobrem protocolo, banco, dados, farmácia,
   agregador, cliente, CLI e estatística.
 - `mypy` strict: sem erros.
 - `pyright` strict: sem erros.
@@ -297,111 +322,217 @@ protocolo TCP e serve para uma apresentação visual.
 
 ### 4.1 Metodologia
 
-Os experimentos controlados rodam as quatro farmácias e o agregador como
-serviços independentes no mesmo processo de teste, em portas efêmeras, para
-permitir ajustar a latência artificial de cada farmácia em tempo real. A
-comunicação continua sendo TCP real. A demonstração prática usa processos
-separados. Cada medição usa `tempos.total_ms` reportado pelo agregador (tempo de
-parede no servidor), alternando a ordem dos modos para reduzir viés de
-aquecimento. Não há cache de resultados entre requisições.
+Cada cenário sobe um conjunto novo de **cinco processos independentes**: quatro
+farmácias (`sd-tema5 farmacia`) e o agregador (`sd-tema5 agregador`), em portas
+TCP distintas, exatamente como na demonstração prática. O processo do
+experimento atua apenas como gerador de carga (cliente TCP). A latência
+artificial de cada cenário é passada às farmácias por linha de comando
+(`--latencia-ms`, e `--jitter-ms` no experimento 6) e aplicada dentro de cada
+serviço antes da consulta ao SQLite. Cada medição usa `tempos.total_ms` reportado
+pelo agregador (tempo de parede no servidor), alternando a ordem dos modos para
+reduzir viés de aquecimento, e cada cenário executa antes consultas de
+aquecimento que abrem as conexões do pool. Não há cache de resultados entre
+requisições.
 
-Ambiente: Python 3.12.14, Linux WSL2, 16 CPUs lógicas. Repetições: 15 para o
-baseline; 7 para cada latência; 5 consultas por cliente no experimento de
-múltiplos clientes. Os dados completos estão em
-[`experimentos.md`](experimentos.md) e `resultados/experimentos.json`.
+São oito experimentos: os cinco obrigatórios (1 a 5) e três complementares (6 a
+8), que testam a explicação do modelo (soma contra máximo), o efeito do pool e o
+dimensionamento do executor.
+
+**Rigor estatístico.** As médias de tempo trazem o intervalo de confiança de 95%
+(`±`, distribuição t de Student sobre as repetições). Nos experimentos 4 e 8, cada
+ponto é a média de 3 rodadas independentes e o `±` é o IC95% entre rodadas.
+
+Ambiente: Python 3.12.16, Linux (kernel 7.3.1), 12 CPUs lógicas.
+Repetições: 15 para o baseline e o experimento 6, 7 para cada latência do
+experimento 3, 30 para o experimento 7 e 5 consultas por cliente nos experimentos
+4 e 8. Os dados completos estão em [`experimentos.md`](experimentos.md) e
+`resultados/experimentos.json`.
 
 ### 4.2 Experimentos 1 e 2 — sequencial vs concorrente sem latência
 
-| Modo | n | Média (ms) | Mediana (ms) | P95 (ms) | Desvio (ms) |
-| --- | --- | --- | --- | --- | --- |
-| Sequencial | 15 | 3,08 | 2,61 | 6,26 | 1,09 |
-| Concorrente | 15 | 2,78 | 2,74 | 3,36 | 0,28 |
+| Modo | n | Média (ms) | ± IC95 (ms) | Mediana (ms) | P95 (ms) | Desvio (ms) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sequencial | 15 | 0,62 | 0,06 | 0,61 | 0,83 | 0,11 |
+| Concorrente | 15 | 0,44 | 0,03 | 0,45 | 0,53 | 0,06 |
 
-Sem latência artificial, os tempos são praticamente equivalentes: nesta
-execução, 3,08 ms no sequencial e 2,78 ms no concorrente. A diferença é pequena
-e varia com a carga do ambiente; o ganho consistente aparece quando as fontes
-têm latência independente, como no experimento 3.
+Sem latência artificial, as consultas levam menos de 1 ms em ambos os modos
+(0,62 ms no sequencial e 0,44 ms no concorrente), então a
+diferença absoluta é mínima (0,19 ms). Mesmo assim os intervalos de confiança não se sobrepõem: o concorrente já é mais rápido porque cada fonte ainda faz trabalho real (rede e SQLite) e as quatro consultas se sobrepõem. O ganho relevante aparece quando as fontes têm latência, como no
+experimento 3.
 
 ### 4.3 Experimento 3 — latência artificial
 
-| Latência (ms) | Sequencial médio (ms) | Concorrente médio (ms) | Speedup |
+| Latência (ms) | Sequencial (ms, ± IC95) | Concorrente (ms, ± IC95) | Speedup |
 | --- | --- | --- | --- |
-| 0 | 8,12 | 5,21 | 1,56× |
-| 25 | 105,02 | 27,89 | 3,77× |
-| 50 | 204,23 | 52,56 | 3,89× |
-| 100 | 403,99 | 102,44 | 3,94× |
-| 200 | 803,80 | 202,61 | 3,97× |
+| 0 | 0,57 ± 0,03 | 0,43 ± 0,09 | 1,32× |
+| 25 | 101,98 ± 0,09 | 25,90 ± 0,11 | 3,94× |
+| 50 | 201,96 ± 0,06 | 50,77 ± 0,08 | 3,98× |
+| 100 | 402,28 ± 0,38 | 101,19 ± 0,53 | 3,98× |
+| 200 | 802,04 ± 0,11 | 200,78 ± 0,09 | 3,99× |
 
 ![Tempo médio por latência](../resultados/graficos/tempo_vs_latencia.png)
 
 ![Speedup por latência](../resultados/graficos/speedup_por_latencia.png)
 
-O speedup se aproxima do limite teórico de 4× (quatro fontes), descontados
-threads, JSON, agregação e overhead do sistema operacional. O tempo concorrente
-cresce praticamente só com a latência de uma fonte, enquanto o sequencial cresce
-com a soma das quatro.
+O speedup chega a 3,94× com 25 ms e a 3,99× com 200 ms, praticamente o limite
+teórico de 4× (quatro fontes). O tempo concorrente cresce só com a latência de
+uma fonte, enquanto o sequencial cresce com a soma das quatro. Como cada farmácia
+é um processo próprio, as quatro esperas realmente se sobrepõem.
 
 ### 4.4 Experimento 4 — múltiplos clientes
 
-| Clientes | Consultas | Parede (s) | Vazão (qps) | Latência média (ms) | P95 (ms) | Erros |
+Latência artificial de 50 ms por farmácia.
+
+| Clientes | Consultas/rodada | Rodadas | Vazão (qps, ± IC95) | Latência média (ms) | P95 (ms) | Erros |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 5 | 0,27 | 18,7 | 53,29 | 53,74 | 0 |
-| 2 | 10 | 0,27 | 36,9 | 53,60 | 60,44 | 0 |
-| 4 | 20 | 0,30 | 66,4 | 58,18 | 83,68 | 0 |
-| 8 | 40 | 0,40 | 100,0 | 70,89 | 145,93 | 0 |
-| 16 | 80 | 0,57 | 141,0 | 100,78 | 233,71 | 0 |
+| 1 | 5 | 3 | 19,5 ± 0,3 | 51,39 | 52,72 | 0 |
+| 2 | 10 | 3 | 38,9 ± 0,1 | 51,36 | 51,91 | 0 |
+| 4 | 20 | 3 | 77,4 ± 0,8 | 51,59 | 52,23 | 0 |
+| 8 | 40 | 3 | 152,3 ± 2,1 | 52,06 | 54,41 | 0 |
+| 16 | 80 | 3 | 290,6 ± 6,8 | 53,72 | 57,82 | 0 |
+| 32 | 160 | 3 | 309,8 ± 3,4 | 97,16 | 108,27 | 0 |
+| 64 | 320 | 3 | 313,1 ± 3,8 | 188,52 | 204,84 | 0 |
 
 ![Vazão com múltiplos clientes](../resultados/graficos/throughput_clientes.png)
 
-A vazão cresce de 18,7 para 141,0 consultas por segundo ao passar de 1 para 16
-clientes, sem erros. A latência individual cresce com a contenção de CPU, mas o
-sistema continua atendendo todos os clientes. O pool de conexões e o executor
-compartilhado evitam criar uma infraestrutura nova por requisição.
+A vazão cresce de 19,5 para 290,6 consultas por segundo ao passar de 1 para 16
+clientes, sem erros, enquanto a latência média de cada consulta praticamente não
+muda (51,4 → 53,7 ms): o agregador atende as conexões em paralelo, com
+uma thread por cliente. **Acima de 16 clientes a vazão estabiliza** (~313 qps
+com 32 e 64 clientes) e a latência média sobe para 97 ms e 189 ms. Isso é
+consistente com o tamanho do executor (`max_workers=64`): cada consulta ocupa 4
+threads (uma por farmácia), então só 16 consultas avançam ao mesmo tempo e as
+demais esperam na fila. O experimento 8 isola esse efeito.
 
 ### 4.5 Experimento 5 — indisponibilidade e lentidão
 
-| Cenário | Resultados | Falhas | Tipos | Tempo total (ms) |
+| Cenário | Resultados | Falhas | Tipos | Falha detectada em (ms) | Tempo total (ms) |
+| --- | --- | --- | --- | --- | --- |
+| Fonte lenta (D com 1500 ms, timeout de 200 ms) | 3 | 1 | timeout | 201,7 | 202,53 |
+| Referência (4 fontes saudáveis) | 4 | 0 | — | — | 400,73 |
+| Fonte D morta (SIGKILL) aos 100 ms, durante a consulta | 3 | 1 | conexão | 101,6 | 400,68 |
+| Nova consulta, fonte D ainda fora do ar | 3 | 1 | conexão | 0,4 | 400,62 |
+| Fonte D reiniciada | 4 | 0 | — | — | 401,44 |
+
+![Quando cada falha é percebida](../resultados/graficos/falhas_deteccao.png)
+
+Nos três últimos cenários as farmácias respondem em 400 ms. O processo da
+farmácia D é encerrado com `SIGKILL` 102 ms depois do início da consulta, ou
+seja, **com a consulta em andamento** nas quatro fontes. O agregador percebe a
+queda quando o sistema operacional fecha o socket (102 ms), muito antes de
+qualquer timeout, e responde `status: ok` com os três resultados saudáveis e a
+falha `conexao`, no tempo das fontes saudáveis (401 ms). Já a fonte lenta
+só é percebida quando o prazo vence: a falha `timeout` é detectada em 202 ms e o
+tempo total fica no limite configurado (200 ms), não nos 1500 ms da fonte. Com a
+fonte ainda fora do ar, a nova consulta falha na hora (0,4 ms, conexão
+recusada). Depois que a farmácia D é reiniciada na mesma porta, a consulta
+seguinte já retorna as quatro fontes, sem reiniciar o agregador: o pool descarta
+a conexão quebrada e as demais conexões ociosas da fonte, e abre outra quando
+necessário. (Esse comportamento foi corrigido neste trabalho; ver a seção 3.4.)
+
+### 4.6 Experimento 6 — latências diferentes por farmácia (complementar)
+
+Latências: Farmácia Saúde 30 ms, Drogaria Popular 80 ms, Farmácia Central 150 ms, Drogaria Bem-Estar 300 ms; jitter de ±10 ms.
+
+| Modo | Observado (ms, ± IC95) | Esperado (ms) | Esperado = |
+| --- | --- | --- | --- |
+| Sequencial | 563,57 ± 6,93 | 560 | soma |
+| Concorrente | 301,32 ± 2,84 | 300 | máximo |
+| Speedup | 1,87× | 1,87× | soma / máximo |
+
+![Latências heterogêneas](../resultados/graficos/latencias_heterogeneas.png)
+
+Com latências iguais o limite do speedup é o número de fontes (4×). Com latências
+diferentes ele passa a ser a razão entre a **soma** e o **máximo** das latências:
+o sequencial paga a soma (560 ms) e o concorrente paga a maior latência
+(300 ms), o que dá 1,87×. O observado (563,57 ± 6,93 ms e
+301,32 ± 2,84 ms; 1,87×) confirma o modelo, mesmo com o jitter. A farmácia
+mais lenta domina o tempo da consulta concorrente.
+
+### 4.7 Experimento 7 — pool de conexões ligado e desligado (complementar)
+
+| Configuração | Sequencial (ms, ± IC95) | Concorrente (ms, ± IC95) | Conexões TCP abertas | Reutilizadas |
 | --- | --- | --- | --- | --- |
-| Fonte lenta (timeout de 200 ms) | 3 | 1 | timeout | 201,82 |
-| Fonte recuperada após lentidão | 4 | 0 | nenhum | 2,75 |
-| Fonte desligada | 3 | 1 | conexão | 3,17 |
+| Com pool de conexões | 0,99 ± 0,09 | 0,67 ± 0,05 | 4 | 260 |
+| Sem pool (conexão por consulta) | 3,40 ± 0,16 | 1,46 ± 0,07 | 264 | 0 |
 
-O agregador nunca retorna erro por causa de uma fonte: ele responde `status: ok`
-com os resultados disponíveis e registra a falha. No caso de timeout, o tempo
-total fica próximo do limite configurado (200 ms) e não do tempo da fonte lenta.
-Após a fonte voltar ao normal, a consulta seguinte já retorna quatro resultados;
-o pool descarta a conexão problemática e reabre quando necessário.
+O pool abriu 4 conexões (uma por fonte, mais as de aquecimento) contra
+264 sem pool (uma por consulta a cada fonte). A diferença de tempo é
+estatisticamente clara em ambos os modos: o sequencial passou de
+0,99 para 3,40 ms (+2,42 ms) e o concorrente de 0,67 para
+1,46 ms (+0,78 ms). No sequencial as quatro conexões novas são abertas uma
+após a outra (≈ 0,60 ms por conexão); no concorrente elas se sobrepõem. O custo
+por conexão inclui o handshake TCP e, na farmácia, uma thread de atendimento e uma
+conexão SQLite; essa decomposição é uma hipótese e não foi isolada por medição.
 
-### 4.6 Discussão
+### 4.8 Experimento 8 — saturação do executor (complementar)
 
-- A concorrência é vantajosa quando as fontes têm latência independente. Com
-  100 ms por fonte, o ganho foi de 3,94× e com 200 ms, 3,97×.
-- Sem latência, os tempos ficam próximos e a diferença é dominada por ruído e
-  overhead; o ganho consistente aparece com latência independente.
-- O atendimento multithread e o pool mantêm a vazão crescente com múltiplos
-  clientes, sem erros.
+Latência de 50 ms por farmácia e 16 clientes simultâneos.
+
+| Threads do executor | Clientes | Vazão (qps, ± IC95) | Limite teórico (qps) | Latência média (ms) | P95 (ms) | Erros |
+| --- | --- | --- | --- | --- | --- | --- |
+| 4 | 16 | 19,8 ± 0,1 | 20 | 733,6 | 811,3 | 0 |
+| 8 | 16 | 39,5 ± 0,0 | 40 | 369,2 | 404,8 | 0 |
+| 16 | 16 | 79,0 ± 0,1 | 80 | 187,2 | 203,2 | 0 |
+| 32 | 16 | 157,0 ± 0,1 | 160 | 96,5 | 104,3 | 0 |
+| 64 | 16 | 292,9 ± 7,0 | 320 | 53,1 | 56,6 | 0 |
+
+![Saturação do executor](../resultados/graficos/saturacao_executor.png)
+
+Cada consulta ocupa uma thread do executor por farmácia durante a espera, então a
+vazão fica limitada a `max_workers / (4 × 50 ms)`; com 16 clientes em ciclo
+fechado há ainda o teto de `16 / 50 ms = 320 qps`. Até 32 threads a vazão
+acompanha o limite de perto (dobrar as threads dobra a vazão); com 64 threads ela chega a
+293 qps, abaixo do teto de 320 qps, onde passam a pesar o custo de CPU e o gerador
+de carga. O resultado justifica o valor padrão de 64 threads: ele comporta 16
+consultas simultâneas, e é um parâmetro de **capacidade** (a corretude não
+depende dele).
+
+### 4.9 Discussão
+
+- A concorrência é vantajosa quando as fontes têm latência independente: com
+  100 ms por fonte o ganho foi de 3,98× e com 200 ms, 3,99×. Com latências
+  diferentes o ganho é a razão soma/máximo (1,87×, previsto 1,87×).
+- O atendimento multithread mantém a latência por consulta estável e a vazão
+  crescente com múltiplos clientes, sem erros, até a capacidade do executor.
+- O pool de conexões tem efeito mensurável mesmo em loopback (2,42 ms por consulta
+  sequencial).
 - A tolerância a falhas é parcial: o usuário recebe o que está disponível e é
-  informado sobre as fontes que falharam.
+  informado sobre as fontes que falharam. Queda abrupta é percebida
+  imediatamente; lentidão só é percebida no timeout, por isso o timeout por
+  requisição é necessário.
+- Os threads ajudam aqui porque o trabalho é limitado por espera de E/S (rede e
+  `sleep` de latência), não por CPU: em Python, o GIL impede que threads acelerem
+  código puro de CPU, mas é liberado durante a espera em sockets.
 - O SQLite com FTS5, índice de preço e conexões somente leitura é suficiente
   para o volume do trabalho e mantém o consumo leve.
 
-### 4.7 Ameaças à validade
+### 4.10 Ameaças à validade
 
-- Os experimentos controlados rodam os serviços no mesmo processo, embora em
-  sockets e portas distintas; a demonstração usa processos separados.
-- Os tempos dependem da máquina e da carga do ambiente; a reprodução deve usar
-  o mesmo comando e preferencialmente uma máquina ociosa.
-- A latência é simulada com `sleep` antes da consulta ao SQLite; não representa
-  a variação real de uma rede externa.
+- Todos os processos e o gerador de carga rodam na mesma máquina; a rede é o
+  loopback, sem perdas nem latência real. A latência é simulada com `sleep` antes
+  da consulta ao SQLite, o que não representa a variação de uma rede externa.
+- Os clientes dos experimentos 4 e 8 são threads de um único processo Python e
+  compartilham o GIL entre si; com muitos clientes, parte da latência medida pode
+  vir do próprio gerador de carga.
+- O limite teórico do experimento 8 ignora o custo de CPU; serve como referência
+  de ordem de grandeza.
+- Os tempos dependem da máquina e da carga do ambiente; a reprodução deve usar o
+  mesmo comando e preferencialmente uma máquina ociosa. Os intervalos de confiança
+  refletem a variação entre repetições de uma mesma execução, não entre máquinas.
+- Uma versão anterior dos experimentos executava farmácias, agregador e clientes
+  no mesmo processo Python e mediu 141 qps com 16 clientes. Atribuímos a diferença
+  para o resultado atual à disputa pelo GIL entre os serviços, mas não isolamos
+  essa causa em um experimento próprio.
 
 ## 5. Conclusão
 
 O trabalho cumpriu os requisitos do Tema 5: quatro farmácias independentes,
 comunicação TCP real, consultas sequenciais e concorrentes com threads,
 atendimento de múltiplos clientes, protocolo documentado, tratamento de falhas
-e experimentos com resultados. A concorrência reduziu o tempo em até 3,97× no
+e experimentos com resultados. A concorrência reduziu o tempo em até 3,99× no
 cenário de latência de 200 ms, e o sistema continuou respondendo quando uma
-fonte estava desligada ou lenta. A separação modular, os testes automatizados e
+fonte foi encerrada no meio da consulta ou estava lenta. A separação modular, os testes automatizados e
 a verificação estática (`mypy`, `pyright`, Ruff) dão suporte à manutenção e à
 apresentação. Como evolução, o sistema pode incluir cache com invalidação,
 métricas distribuídas, novos serviços e uma interface web mais elaborada.

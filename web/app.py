@@ -13,29 +13,38 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from typing import cast
 
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from sd_tema5.cliente import ClienteAgregador, ErroAgregador
+from sd_tema5.cliente import ClienteAgregador, ErroAgregador, analisar_produto
+from sd_tema5.dados import CESTA_DEMO
 from sd_tema5.mensagens import (
+    Criterio,
     RespostaConsulta,
     RespostaStats,
 )
 from sd_tema5.protocolo import ErroProtocolo
 
+CATEGORIAS = ("todas", "medicamentos", "saude", "higiene")
+CRITERIOS = ("preco", "nome", "estoque")
+
 PRODUTOS_CESTA = (
-    "arroz",
-    "feijao",
-    "leite",
-    "cafe",
-    "acucar",
-    "oleo",
-    "macarrao",
     "dipirona",
     "paracetamol",
+    "ibuprofeno",
+    "omeprazol",
+    "loratadina",
+    "soro",
+    "curativo",
     "alcool",
+    "sabonete",
+    "shampoo",
+    "protetor",
+    "escova",
+    "desodorante",
 )
 
 
@@ -79,11 +88,21 @@ def tab_consulta(host: str, porta: int) -> None:
     with st.form("form_consulta"):
         produto = st.text_input("Produto", value="dipirona")
         modo = st.radio("Modo", ["concorrente", "sequencial"], horizontal=True)
+        colunas = st.columns(3)
+        ordenar = colunas[0].selectbox("Ordenar por", CRITERIOS)
+        categoria = colunas[1].selectbox("Categoria", CATEGORIAS)
+        em_estoque = colunas[2].checkbox("Somente com estoque")
         enviar = st.form_submit_button("Consultar")
     if enviar:
         try:
             with conectar(host, porta) as cliente:
-                st.session_state["consulta"] = cliente.consultar(produto, modo=modo)
+                st.session_state["consulta"] = cliente.consultar(
+                    produto,
+                    modo=modo,
+                    ordenar=cast("Criterio", ordenar),
+                    categoria=None if categoria in (None, "todas") else categoria,
+                    somente_estoque=em_estoque,
+                )
         except (OSError, ErroAgregador, ErroProtocolo) as exc:
             st.error(f"Falha na consulta: {exc}")
     resposta = st.session_state.get("consulta")
@@ -110,20 +129,29 @@ def tab_cesta(host: str, porta: int) -> None:
     """Aba de comparação de uma cesta de produtos."""
     st.subheader("Comparar uma cesta")
     with st.form("form_cesta"):
-        produtos = st.multiselect(
-            "Produtos",
-            options=list(PRODUTOS_CESTA),
-            default=["arroz", "feijao", "leite", "dipirona"],
+        texto = st.text_input(
+            "Itens (produto ou produto:quantidade, separados por vírgula)",
+            value=", ".join(CESTA_DEMO),
+            help="Exemplos de produtos: " + ", ".join(PRODUTOS_CESTA),
         )
         modo = st.radio("Modo", ["concorrente", "sequencial"], horizontal=True, key="modo_cesta")
         enviar = st.form_submit_button("Comparar")
     if enviar:
-        if not produtos:
-            st.warning("Selecione pelo menos um produto.")
+        try:
+            itens = [analisar_produto(item) for item in texto.split(",") if item.strip()]
+        except ValueError as exc:
+            st.warning(str(exc))
+            itens = []
+        if not itens:
+            st.warning("Informe pelo menos um item válido.")
         else:
             try:
                 with conectar(host, porta) as cliente:
-                    st.session_state["cesta"] = cliente.comparar(produtos, modo=modo)
+                    st.session_state["cesta"] = cliente.comparar(
+                        [nome for nome, _ in itens],
+                        modo=modo,
+                        quantidades=[quantidade for _, quantidade in itens],
+                    )
             except (OSError, ErroAgregador, ErroProtocolo) as exc:
                 st.error(f"Falha na comparação: {exc}")
     resposta = st.session_state.get("cesta")
@@ -157,9 +185,10 @@ def tab_cesta(host: str, porta: int) -> None:
         melhores = [
             {
                 "Item": item.consulta,
+                "Qtd": item.quantidade,
                 "Fonte": item.fonte,
                 "Produto": item.nome,
-                "Preço": moeda(item.preco_centavos),
+                "Preço unit.": moeda(item.preco_centavos),
             }
             for item in resposta.melhor_por_item
         ]

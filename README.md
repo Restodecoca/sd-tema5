@@ -24,7 +24,7 @@ Para deixar os serviços no ar e consultar manualmente em outro terminal:
 uv run sd-tema5 demo --manter
 # em outro terminal:
 uv run sd-tema5 cliente --porta 9106 --produto dipirona --modo concorrente
-uv run sd-tema5 cliente --porta 9106 --produtos arroz feijao leite dipirona
+uv run sd-tema5 cliente --porta 9106 --produtos dipirona paracetamol protetor escova
 ```
 
 ## Execução manual (passo a passo)
@@ -42,12 +42,27 @@ uv run sd-tema5 agregador --porta 9000
 # 3. Consulta pelo cliente
 uv run sd-tema5 cliente --porta 9000 --produto dipirona
 uv run sd-tema5 cliente --porta 9000 --produto dipirona --modo sequencial
-uv run sd-tema5 cliente --porta 9000 --produtos arroz feijao leite dipirona
+uv run sd-tema5 cliente --porta 9000 --produtos dipirona paracetamol protetor escova
 uv run sd-tema5 cliente --porta 9000 --stats
 ```
 
 O cliente também possui modo interativo (sem `--produto`/`--produtos`) e saída
 JSON com `--json`.
+
+### Consultas mais ricas (opcionais)
+
+```bash
+# ordenar por preço (padrão), nome ou estoque; filtrar por categoria e por estoque
+uv run sd-tema5 cliente --porta 9000 --produto protetor --ordenar estoque --em-estoque
+uv run sd-tema5 cliente --porta 9000 --produto sabonete --categoria higiene
+
+# cesta com quantidades (produto:quantidade): o total soma preço x quantidade
+uv run sd-tema5 cliente --porta 9000 --produtos dipirona:3 soro:2 protetor
+```
+
+O `melhor` da resposta é sempre a linha de menor preço, qualquer que seja a
+ordenação. Os filtros são aplicados no SQL de cada farmácia, antes do `LIMIT`.
+Cada farmácia também aceita `--jitter-ms` (variação aleatória da latência artificial).
 
 ## Experimentos e artefatos
 
@@ -61,12 +76,19 @@ Gera:
 | --- | --- |
 | `resultados/experimentos.json` | dados brutos de todos os experimentos |
 | `resultados/tabelas.md` | tabelas Markdown |
-| `resultados/graficos/*.png` | gráficos de tempo, speedup e vazão |
+| `resultados/graficos/*.png` | gráficos de tempo, speedup, vazão, falhas, latências heterogêneas e executor |
 | `docs/experimentos.md` | relatório gerado com metodologia e discussão |
 
 Os cinco experimentos obrigatórios estão implementados: baseline sequencial,
-baseline concorrente, varredura de latência artificial, múltiplos clientes e
-indisponibilidade/timeout de uma fonte.
+baseline concorrente, varredura de latência artificial, múltiplos clientes (de 1 a
+64) e indisponibilidade de uma fonte. Três complementares fortalecem a análise:
+**(6)** latências diferentes por farmácia com jitter (sequencial paga a soma,
+concorrente o máximo), **(7)** agregador com e sem pool de conexões e **(8)**
+saturação do executor (`max_workers`). Cada cenário sobe **quatro farmácias e o
+agregador como processos independentes** (sockets TCP reais); no experimento 5 a
+farmácia D é morta com `SIGKILL` **durante** a consulta e depois reiniciada. As
+médias trazem intervalo de confiança de 95% (t de Student; rodadas independentes nos
+experimentos 4 e 8). A bateria completa leva cerca de 1 min 30 s.
 
 ## Arquitetura
 
@@ -106,13 +128,14 @@ indisponibilidade/timeout de uma fonte.
 | `src/sd_tema5/farmacia.py` | serviço TCP de uma farmácia (multithread) |
 | `src/sd_tema5/agregador.py` | serviço TCP do agregador, pool e concorrência |
 | `src/sd_tema5/cliente.py` | cliente do agregador e formatação dos resultados |
-| `src/sd_tema5/estatistica.py` | média/mediana/P95 e tabelas Markdown |
-| `src/sd_tema5/experimentos.py` | execução dos cinco experimentos |
+| `src/sd_tema5/estatistica.py` | média/mediana/P95, IC95% e tabelas Markdown |
+| `src/sd_tema5/experimentos.py` | execução dos oito experimentos (cinco obrigatórios + três complementares) |
 | `src/sd_tema5/graficos.py` | geração dos gráficos com Matplotlib |
 | `src/sd_tema5/demo.py` | orquestração dos processos da demonstração |
 | `src/sd_tema5/cli.py` | subcomandos `farmacia`, `agregador`, `cliente`, `demo`, `experimentos` |
 | `web/app.py` | frontend opcional em Streamlit |
 | `scripts/gerar_apresentacao.py` | geração reproduzível dos slides com python-pptx |
+| `scripts/gerar_diagramas.py` | diagrama UML de casos de uso (Matplotlib) |
 
 ## Requisitos do trabalho atendidos
 
@@ -125,13 +148,15 @@ indisponibilidade/timeout de uma fonte.
 - [x] Registro de tempos por fonte e total.
 - [x] Consolidação, ordenação e identificação do menor preço.
 - [x] Comparação de cesta com ranking por farmácia (evolução do tema).
+- [x] Opcionais: ordenação por preço/nome/estoque, filtros por categoria e estoque,
+  cesta com quantidades e resposta parcial dentro do prazo da consulta.
 - [x] Experimentos, tabelas, gráficos, relatório e apresentação.
 - [x] Testes automatizados, `mypy` e `pyright` sem erros.
 
 ## Qualidade
 
 ```bash
-uv run pytest -q          # 118 testes
+uv run pytest -q          # 152 testes
 uv run mypy src tests     # strict, sem erros
 uv run pyright            # strict, sem erros
 uv run ruff check .       # lint/docstrings, sem erros
@@ -141,8 +166,10 @@ uv run ruff check .       # lint/docstrings, sem erros
 
 - [`docs/requisitos.md`](docs/requisitos.md) — análise, atores, RF/RNF, critérios de aceitação.
 - [`docs/protocolo.md`](docs/protocolo.md) — protocolo de aplicação e exemplos.
-- [`docs/modelagem.md`](docs/modelagem.md) — casos de uso, arquitetura e sequência (Mermaid).
+- [`docs/modelagem.md`](docs/modelagem.md) — casos de uso (UML), arquitetura e sequência (Mermaid).
+- [`docs/diagramas/casos-de-uso.png`](docs/diagramas/casos-de-uso.png) — diagrama UML de casos de uso (`uv run python scripts/gerar_diagramas.py`).
 - [`docs/experimentos.md`](docs/experimentos.md) — resultados gerados dos experimentos.
+- [`docs/melhorias-e-testes.md`](docs/melhorias-e-testes.md) — melhorias feitas e testes executados.
 - [`docs/relatorio.md`](docs/relatorio.md) — relatório técnico completo.
 - [`docs/guia-apresentacao.md`](docs/guia-apresentacao.md) — roteiro de 15–20 min e comandos.
 - [`docs/apresentacao.md`](docs/apresentacao.md) — conteúdo dos slides.
@@ -163,9 +190,10 @@ um extra para a demonstração.
 
 ## Dados simulados
 
-Quatro farmácias com 15 produtos cada (17 no catálogo, com duas ausências
+Quatro farmácias com 15 produtos cada (17 no catálogo de medicamentos, saúde e
+higiene, com duas ausências
 diferentes por farmácia), preços em centavos e variação determinística por
-produto. A cesta de demonstração (`arroz`, `feijao`, `leite`, `dipirona`) está
+produto. A cesta de demonstração (`dipirona`, `paracetamol`, `protetor`, `escova`) está
 disponível em todas as farmácias. O catálogo e a geração estão em
 `src/sd_tema5/dados.py`.
 

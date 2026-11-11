@@ -8,6 +8,7 @@ from typing import Self
 from pydantic import ValidationError
 
 from sd_tema5.mensagens import (
+    Criterio,
     Modo,
     RespostaConsulta,
     RespostaPingAgregador,
@@ -40,12 +41,23 @@ class ClienteAgregador:
         *,
         modo: Modo = "concorrente",
         timeout_s: float = 2.0,
+        ordenar: Criterio = "preco",
+        categoria: str | None = None,
+        somente_estoque: bool = False,
     ) -> RespostaConsulta:
-        """Pesquisa um produto no agregador e devolve a resposta consolidada."""
-        return self._consultar(
-            {"op": "consultar", "produto": produto, "modo": modo, "timeout_s": timeout_s},
-            timeout_s=timeout_s,
-        )
+        """Pesquisa um produto no agregador e devolve a resposta consolidada.
+
+        ``ordenar`` (``preco``, ``nome`` ou ``estoque``), ``categoria`` e
+        ``somente_estoque`` sao opcionais; o menor preco sempre vem em ``melhor``.
+        """
+        mensagem: dict[str, object] = {
+            "op": "consultar",
+            "produto": produto,
+            "modo": modo,
+            "timeout_s": timeout_s,
+        }
+        _acrescentar_filtros(mensagem, ordenar, categoria, somente_estoque)
+        return self._consultar(mensagem, timeout_s=timeout_s)
 
     def comparar(
         self,
@@ -53,17 +65,25 @@ class ClienteAgregador:
         *,
         modo: Modo = "concorrente",
         timeout_s: float = 2.0,
+        quantidades: Sequence[int] | None = None,
+        categoria: str | None = None,
+        somente_estoque: bool = False,
     ) -> RespostaConsulta:
-        """Compara uma lista de produtos e devolve ranking por fonte."""
-        return self._consultar(
-            {
-                "op": "comparar",
-                "produtos": list(produtos),
-                "modo": modo,
-                "timeout_s": timeout_s,
-            },
-            timeout_s=timeout_s,
-        )
+        """Compara uma lista de produtos e devolve ranking por fonte.
+
+        ``quantidades`` informa as unidades de cada produto (na mesma ordem);
+        o total de cada fonte e a soma de ``preco * quantidade``.
+        """
+        mensagem: dict[str, object] = {
+            "op": "comparar",
+            "produtos": list(produtos),
+            "modo": modo,
+            "timeout_s": timeout_s,
+        }
+        if quantidades is not None:
+            mensagem["quantidades"] = list(quantidades)
+        _acrescentar_filtros(mensagem, "preco", categoria, somente_estoque)
+        return self._consultar(mensagem, timeout_s=timeout_s)
 
     def ping(self) -> RespostaPingAgregador:
         """Verifica disponibilidade do agregador."""
@@ -127,6 +147,31 @@ class ClienteAgregador:
         self.fechar()
 
 
+def _acrescentar_filtros(
+    mensagem: dict[str, object],
+    ordenar: Criterio,
+    categoria: str | None,
+    somente_estoque: bool,
+) -> None:
+    """Inclui na mensagem apenas os filtros diferentes do padrao do protocolo."""
+    if ordenar != "preco":
+        mensagem["ordenar"] = ordenar
+    if categoria is not None:
+        mensagem["categoria"] = categoria
+    if somente_estoque:
+        mensagem["somente_estoque"] = True
+
+
+def analisar_produto(texto: str) -> tuple[str, int]:
+    """Separa ``produto`` ou ``produto:quantidade`` em (produto, quantidade)."""
+    nome, separador, quantidade = texto.rpartition(":")
+    if not separador:
+        return texto.strip(), 1
+    if not nome.strip() or not quantidade.strip().isdecimal() or int(quantidade) < 1:
+        raise ValueError(f"item deve ser 'produto' ou 'produto:quantidade': {texto!r}")
+    return nome.strip(), int(quantidade)
+
+
 def formatar_moeda(centavos: int) -> str:
     """Formata centavos como moeda brasileira, por exemplo ``R$ 4,99``."""
     reais, resto = divmod(centavos, 100)
@@ -165,16 +210,16 @@ def formatar_consulta(resposta: RespostaConsulta) -> str:
         f"(modo: {resposta.modo})",
         f"Fontes consultadas: {len(resposta.por_fonte)} | Resultados: {len(resposta.resultados)}",
         "",
-        f"{'Fonte':<24} {'Produto':<44} {'Preço':>12}",
-        "-" * 84,
+        f"{'Fonte':<24} {'Produto':<44} {'Preço':>12} {'Estoque':>8}",
+        "-" * 93,
     ]
     for item in resposta.resultados:
         marcador = "  < menor" if resposta.melhor == item else ""
         linhas.append(
             f"{_ajustar(item.fonte, 24)} {_ajustar(item.nome, 44)} "
-            f"{formatar_moeda(item.preco_centavos):>12}{marcador}"
+            f"{formatar_moeda(item.preco_centavos):>12} {item.estoque:>8}{marcador}"
         )
-    linhas.append("-" * 84)
+    linhas.append("-" * 93)
     if resposta.melhor is None:
         linhas.append("Menor preço: nenhum resultado encontrado")
     else:
@@ -205,11 +250,13 @@ def formatar_comparacao(resposta: RespostaConsulta) -> str:
         )
     if not resposta.ranking:
         linhas.append("Ranking indisponível.")
-    linhas.extend(["", "Melhor opção por item:", f"{'Item':<16}{'Fonte':<24}{'Preço':>12}"])
-    linhas.append("-" * 52)
+    linhas.extend(
+        ["", "Melhor opção por item:", f"{'Item':<16}{'Qtd':>4}  {'Fonte':<24}{'Preço unit.':>12}"]
+    )
+    linhas.append("-" * 58)
     for item in resposta.melhor_por_item or []:
         linhas.append(
-            f"{_ajustar(item.consulta, 16)}{_ajustar(item.fonte, 24)}"
+            f"{_ajustar(item.consulta, 16)}{item.quantidade:>4}  {_ajustar(item.fonte, 24)}"
             f"{formatar_moeda(item.preco_centavos):>12}  ({item.nome})"
         )
     linhas.extend(["", _linha_tempos(resposta), _linha_falhas(resposta)])

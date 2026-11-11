@@ -11,7 +11,7 @@ comandos exatos da demonstração. Os slides estão em
 ## 1. Checklist antes de apresentar
 
 - [ ] `uv sync` executado e ambiente funcionando.
-- [ ] `uv run pytest -q` verde (118 testes).
+- [ ] `uv run pytest -q` verde (152 testes).
 - [ ] `uv run sd-tema5 demo` executado uma vez para validar portas e bancos.
 - [ ] Porta do agregador impressa pela demo (normalmente 9106) e 9101–9104 livres (ou usar `--porta-base`).
 - [ ] Terminal com fonte legível e largura suficiente para as tabelas.
@@ -28,7 +28,7 @@ comandos exatos da demonstração. Os slides estão em
 | 5:00–8:00 | Arquitetura e protocolo | Luan | Cliente, agregador, 4 farmácias, TCP/JSON, SQLite, FTS5 |
 | 8:00–10:00 | Concorrência e decisões | Daniel | Threads, executor, pool, timeout, tratamento de falhas |
 | 10:00–15:00 | Demonstração prática | Isaque | `demo --manter`, consulta concorrente/sequencial, cesta, stats, derrubar fonte |
-| 15:00–18:00 | Experimentos e resultados | Daniel | Tabelas, gráficos, speedup de 3,97×, 141,0 qps, falhas |
+| 15:00–18:00 | Experimentos e resultados | Daniel | Tabelas, gráficos, speedup de 3,99×, ~313 qps, falhas, soma × máximo |
 | 18:00–20:00 | Conclusão e perguntas | Gabriel Silva | Lições, limitações, evolução, agradecimentos |
 
 > A ordem pode ser ajustada: se a demo demorar, reduza o bloco de arquitetura
@@ -71,7 +71,7 @@ de 40 ms por farmácia).
 ### 3.4 Cesta e ranking
 
 ```bash
-uv run sd-tema5 cliente --porta 9106 --produtos arroz feijao leite dipirona
+uv run sd-tema5 cliente --porta 9106 --produtos dipirona paracetamol protetor escova
 ```
 
 Mostrar o ranking por custo total e a melhor opção por item. Explicar que a
@@ -123,18 +123,21 @@ processo principal (Ctrl+C no terminal do `demo`).
 3. **Objetivos**: TCP real, 4 farmácias, threads, consolidação, tolerância.
 4. **Requisitos**: destacar RF01–RF07 e RNF01–RNF05; dizer que a matriz completa
    está na documentação.
-5. **Casos de uso**: UC01 (produto) e UC02 (cesta); mencionar fluxos de falha.
+5. **Casos de uso** (slides 5 e 6): fluxo do UC01 e, no slide seguinte, o diagrama
+   UML (`docs/diagramas/casos-de-uso.png`); UC02 inclui o UC01 e modos, falha e
+   timeout são `«extend»` do UC01.
 6. **Arquitetura**: cliente → agregador → 4 farmácias/SQLite; processos
    independentes.
 7. **Protocolo**: JSON por linha, keep-alive, Pydantic, erros padronizados.
 8. **Concorrência**: executor compartilhado, pool de conexões, timeout por
    fonte, consolidação.
 9. **Demonstração**: comandos e o que observar.
-10. **Experimentos 1–3**: tabela e gráfico de latência; speedup 3,97×.
-11. **Experimentos 4–5**: vazão 141,0 qps; falhas isoladas.
-12. **Qualidade**: 118 testes, mypy/pyright/ruff; estrutura modular.
-13. **Conclusão**: ganhos, limitações e evolução.
-14. **Perguntas**: obrigado.
+10. **Experimentos 1–3**: tabela e gráfico de latência; speedup 3,99×.
+11. **Experimentos 4–5**: vazão ~313 qps (satura em 16 clientes); fonte morta durante a consulta.
+12. **Experimentos 6–8** (slides 15 a 17, opcionais se faltar tempo): soma × máximo, pool e executor; recursos extras (ordenação, filtros, quantidades).
+13. **Qualidade**: 152 testes, mypy/pyright/ruff; estrutura modular.
+14. **Conclusão**: ganhos, limitações e evolução.
+15. **Perguntas**: obrigado.
 
 ## 5. Perguntas prováveis e respostas
 
@@ -149,7 +152,9 @@ FTS5 para busca textual com índice. O trabalho não exige concorrência de escr
 
 **Como o sistema trata uma farmácia desligada?**
 A conexão falha, o agregador registra `tipo: conexao`, descarta a conexão do
-pool e retorna os resultados das outras três. O cliente mostra a falha.
+pool e retorna os resultados das outras três. No experimento 5 a farmácia é morta
+com `SIGKILL` no meio da consulta: a queda é percebida em ~100 ms (quando o
+socket fecha), e não só no timeout.
 
 **E se a farmácia estiver lenta?**
 O socket tem timeout por requisição; o agregador registra `tipo: timeout` e
@@ -166,9 +171,9 @@ Cada consulta executa SQL no SQLite; o pool reutiliza apenas a conexão TCP, nã
 resultados. Estatísticas mostram pool de conexões, não cache de dados.
 
 **Por que falar de overhead se o concorrente foi até mais rápido?**
-Sem latência, os tempos são praticamente equivalentes (3,08 ms vs 2,78 ms); a
-diferença é pequena. O overhead de threads existe, mas não domina nesse caso; o
-ganho consistente aparece com latência independente, que é o cenário realista.
+Sem latência, as consultas levam menos de 1 ms (0,62 ms vs 0,44 ms); a
+diferença absoluta é mínima, embora estatisticamente separada. O ganho grande aparece com latência independente,
+que é o cenário realista.
 
 **O que é o “ganho” mostrado no cliente?**
 É `sequencial_equivalente_ms / total_ms`, ou seja, a soma dos tempos das fontes
@@ -178,6 +183,32 @@ dividida pelo tempo de parede da consulta concorrente.
 Para cada produto, o agregador escolhe o menor preço em cada farmácia e soma; a
 fonte com menor total vence. Se faltar um item, ela aparece como incompleta e
 não deve ser considerada a melhor opção.
+
+**Por que o speedup com latências diferentes não chega a 4×? (experimento 6)**
+O sequencial paga a *soma* das latências e o concorrente paga a *maior*. Com 30, 80,
+150 e 300 ms, a soma é 560 ms e o máximo 300 ms: o limite é 560/300 = 1,87×, e foi isso
+que se mediu. O 4× só vale quando as quatro latências são iguais.
+
+**O pool de conexões faz diferença real? (experimento 7)**
+Faz, mesmo em loopback: sem pool, o modo sequencial ficou várias vezes mais lento e o
+agregador abriu uma conexão por consulta a cada fonte (264 contra 4). A causa provável
+é o custo de abrir conexão (handshake, thread e conexão SQLite na farmácia); isso é
+hipótese, não foi isolado por medição.
+
+**O que limita a vazão com muitos clientes? (experimentos 4 e 8)**
+O executor do agregador: cada consulta usa uma thread por farmácia durante a espera,
+então vazão ≤ threads ÷ (4 × latência). Com 64 threads e 50 ms, o teto é 320 qps, e a
+vazão estabiliza em ~310 qps a partir de 16 clientes; mais clientes só enfileiram.
+
+**Como funcionam a ordenação, os filtros e as quantidades?**
+`--ordenar` (preço, nome, estoque), `--categoria` e `--em-estoque` viajam até a farmácia
+e são aplicados no SQL antes do `LIMIT`; `melhor` continua sendo o menor preço. Na cesta,
+`dipirona:3 soro:2` faz o total de cada fonte somar preço × quantidade.
+
+**Houve algum defeito encontrado durante o trabalho?**
+Sim: com várias conexões ociosas no pool, uma farmácia reiniciada fazia a consulta
+seguinte falhar, pois as duas tentativas caíam em conexões obsoletas. Reproduzimos com
+um teste e corrigimos descartando as conexões ociosas da fonte na primeira falha.
 
 **Os dados são reais?**
 Não; o catálogo é simulado e determinístico, permitindo reproduzir preços,
