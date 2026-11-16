@@ -21,7 +21,7 @@ estatísticas de uso. Oito experimentos, com intervalos de confiança de 95%, mo
 que a sequencial; com 200 ms, o ganho chega a **3,99×**. Com latências diferentes por
 farmácia o ganho segue a razão soma/máximo (1,87×). Uma fonte morta no meio da consulta, desligada ou
 lenta não impede a resposta: o agregador devolve os resultados das fontes
-saudáveis e registra a falha. O código é validado por **152 testes
+saudáveis e registra a falha. O código é validado por **157 testes
 automatizados**, `mypy` strict, `pyright` strict e Ruff.
 
 ## 1. Introdução
@@ -51,8 +51,10 @@ documentação e análise experimental).
 
 ### 1.2 Escopo
 
-O catálogo é simulado e inclui medicamentos, produtos de saúde e higiene pessoal
-(17 itens, com duas ausências diferentes por farmácia). Não há integração com farmácias reais, pagamento ou autenticação. O
+O catálogo é simulado e inclui medicamentos, produtos de saúde e higiene pessoal:
+cerca de mil produtos por farmácia (995), formados por 17 itens básicos, usados pela
+demonstração e pelos experimentos, e 1000 itens extras, com ausências e estoques
+esgotados diferentes em cada farmácia. Não há integração com farmácias reais, pagamento ou autenticação. O
 frontend Streamlit é um extra de demonstração; a interface principal é a CLI.
 O documento completo de requisitos está em [`requisitos.md`](requisitos.md).
 
@@ -311,7 +313,7 @@ protocolo TCP e serve para uma apresentação visual.
 
 ### 3.7 Qualidade e testes
 
-- 152 testes automatizados cobrem protocolo, banco, dados, farmácia,
+- 157 testes automatizados cobrem protocolo, banco, dados, farmácia,
   agregador, cliente, CLI e estatística.
 - `mypy` strict: sem erros.
 - `pyright` strict: sem erros.

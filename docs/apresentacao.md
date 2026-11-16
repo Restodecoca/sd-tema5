@@ -255,7 +255,7 @@ Observar: tabela ordenada, menor preço, tempos, ganho, ranking da cesta e pool.
 
 ## Slide 18 — Qualidade e entregáveis
 
-- **152 testes** automatizados (unitários + integração com sockets).
+- **157 testes** automatizados (unitários + integração com sockets).
 - `mypy` strict, `pyright` strict e `ruff` sem erros.
 - Código modular com docstrings públicas.
 - Documentação: requisitos, protocolo, modelagem, experimentos, relatório.

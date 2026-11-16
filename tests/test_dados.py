@@ -6,6 +6,8 @@ import pytest
 from sd_tema5.banco import BancoFarmacia
 from sd_tema5.dados import (
     CATALOGO,
+    CATALOGO_COMPLETO,
+    CATALOGO_EXTRA,
     CESTA_DEMO,
     FARMACIAS,
     farmacia_por_identificador,
@@ -38,6 +40,60 @@ def test_cada_farmacia_recebe_catalogo_proprio_sem_ausentes() -> None:
         for chave in farmacia.produtos_ausentes:
             produto = next(item for item in CATALOGO if item.chave == chave)
             assert produto.nome not in nomes
+
+
+def test_catalogo_ampliado_tem_mil_itens_extras_unicos() -> None:
+    assert len(CATALOGO_EXTRA) == 1000
+    assert len(CATALOGO_COMPLETO) == len(CATALOGO) + 1000
+    assert len({produto.chave for produto in CATALOGO_COMPLETO}) == len(CATALOGO_COMPLETO)
+    assert len({normalizar(produto.nome) for produto in CATALOGO_COMPLETO}) == len(
+        CATALOGO_COMPLETO
+    )
+    assert all(produto.extra for produto in CATALOGO_EXTRA)
+    assert not any(produto.extra for produto in CATALOGO)
+    assert {produto.categoria for produto in CATALOGO_EXTRA} == CATEGORIAS_DE_FARMACIA
+
+
+def test_cada_farmacia_tem_cerca_de_mil_produtos_e_alguns_esgotados() -> None:
+    for farmacia in FARMACIAS:
+        produtos = produtos_da_farmacia(farmacia)
+        assert 950 <= len(produtos) <= 1050
+        assert any(produto.estoque == 0 for produto in produtos)
+        assert any(produto.estoque > 0 for produto in produtos)
+
+
+def test_farmacias_tem_itens_extras_diferentes() -> None:
+    conjuntos = [{produto.nome for produto in produtos_da_farmacia(f)} for f in FARMACIAS]
+    assert len({frozenset(conjunto) for conjunto in conjuntos}) == len(FARMACIAS)
+
+
+def test_buscas_da_demo_so_encontram_itens_do_catalogo_basico() -> None:
+    """Itens extras nao podem alterar o resultado de dipirona, soro, protetor etc."""
+    nomes_basicos = {produto.nome for produto in CATALOGO}
+    termos = (*CESTA_DEMO, "soro", "sabonete", "desodorante", "alcool", "vitamina", "creme")
+    for farmacia in FARMACIAS:
+        for termo in termos:
+            alvo = normalizar(termo)
+            encontrados = {
+                produto.nome
+                for produto in produtos_da_farmacia(farmacia)
+                if any(palavra.startswith(alvo) for palavra in normalizar(produto.nome).split())
+            }
+            assert encontrados <= nomes_basicos, (farmacia.nome, termo, encontrados)
+
+
+def test_termos_inexistentes_continuam_sem_resultado() -> None:
+    for farmacia in FARMACIAS:
+        palavras = {
+            palavra
+            for produto in produtos_da_farmacia(farmacia)
+            for palavra in normalizar(produto.nome).split()
+        }
+        for termo in ("arroz", "cafe", "feijao", "extra", "inexistente"):
+            assert not any(palavra.startswith(termo) for palavra in palavras), (
+                farmacia.nome,
+                termo,
+            )
 
 
 def test_geracao_e_deterministica() -> None:
@@ -117,7 +173,7 @@ def test_bancos_gerados_tem_nome_e_produtos(bancos: dict[str, Path]) -> None:
     nomes: set[str] = set()
     for caminho in bancos.values():
         banco = BancoFarmacia(caminho)
-        assert banco.contar() >= 12
+        assert 950 <= banco.contar() <= 1050
         nomes.add(banco.nome_farmacia())
         banco.fechar()
     assert nomes == {farmacia.nome for farmacia in FARMACIAS}

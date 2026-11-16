@@ -26,7 +26,7 @@ DIAGRAMAS = RAIZ / "docs" / "diagramas"
 DADOS: dict[str, Any] = json.loads(
     (RAIZ / "resultados" / "experimentos.json").read_text(encoding="utf-8")
 )
-TESTES = "152"  # uv run pytest -q
+TESTES = "157"  # uv run pytest -q
 
 
 def br(valor: float, casas: int = 2) -> str:

@@ -11,7 +11,7 @@ comandos exatos da demonstração. Os slides estão em
 ## 1. Checklist antes de apresentar
 
 - [ ] `uv sync` executado e ambiente funcionando.
-- [ ] `uv run pytest -q` verde (152 testes).
+- [ ] `uv run pytest -q` verde (157 testes).
 - [ ] `uv run sd-tema5 demo` executado uma vez para validar portas e bancos.
 - [ ] Porta do agregador impressa pela demo (normalmente 9106) e 9101–9104 livres (ou usar `--porta-base`).
 - [ ] Terminal com fonte legível e largura suficiente para as tabelas.
@@ -135,7 +135,7 @@ processo principal (Ctrl+C no terminal do `demo`).
 10. **Experimentos 1–3**: tabela e gráfico de latência; speedup 3,99×.
 11. **Experimentos 4–5**: vazão ~313 qps (satura em 16 clientes); fonte morta durante a consulta.
 12. **Experimentos 6–8** (slides 15 a 17, opcionais se faltar tempo): soma × máximo, pool e executor; recursos extras (ordenação, filtros, quantidades).
-13. **Qualidade**: 152 testes, mypy/pyright/ruff; estrutura modular.
+13. **Qualidade**: 157 testes, mypy/pyright/ruff; estrutura modular.
 14. **Conclusão**: ganhos, limitações e evolução.
 15. **Perguntas**: obrigado.
 

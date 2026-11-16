@@ -156,7 +156,7 @@ experimentos 4 e 8). A bateria completa leva cerca de 1 min 30 s.
 ## Qualidade
 
 ```bash
-uv run pytest -q          # 152 testes
+uv run pytest -q          # 157 testes
 uv run mypy src tests     # strict, sem erros
 uv run pyright            # strict, sem erros
 uv run ruff check .       # lint/docstrings, sem erros
@@ -190,12 +190,24 @@ um extra para a demonstração.
 
 ## Dados simulados
 
-Quatro farmácias com 15 produtos cada (17 no catálogo de medicamentos, saúde e
-higiene, com duas ausências
-diferentes por farmácia), preços em centavos e variação determinística por
-produto. A cesta de demonstração (`dipirona`, `paracetamol`, `protetor`, `escova`) está
+Quatro farmácias com cerca de **mil produtos cada** (995), de medicamentos, saúde e
+higiene, em preços de centavos com variação determinística por produto e por farmácia.
+O catálogo tem 17 itens básicos (usados pela demo, pelos testes e pelos experimentos) mais
+1000 itens extras (100 produtos × 10 marcas fictícias). Cada farmácia deixa de vender 2
+itens básicos e cerca de 2% dos extras, e cerca de 6% dos extras ficam esgotados, o que dá
+sentido aos filtros de estoque. Os nomes extras não começam com nenhum termo da demo
+(`dipirona`, `soro`, `protetor`...), então essas buscas devolvem os mesmos resultados de
+antes. A cesta de demonstração (`dipirona`, `paracetamol`, `protetor`, `escova`) está
 disponível em todas as farmácias. O catálogo e a geração estão em
 `src/sd_tema5/dados.py`.
+
+Termos para experimentar a busca no catálogo maior: `amoxicilina`, `losartana`,
+`descartável`, `lenço umedecido`, `30cp` (e use `--ordenar estoque`, `--em-estoque` ou
+`--categoria higiene`).
+
+> A demo (`sd-tema5 demo`) recria os bancos a cada execução. No modo manual
+> (`sd-tema5 farmacia`), um `dados/farmacia_*.db` já existente é reaproveitado: rode uma
+> vez com `--recriar` (ou apague a pasta `dados/`) para gerar o catálogo ampliado.
 
 ## Integrantes — Grupo V
 
