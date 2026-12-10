@@ -15,6 +15,10 @@ dependencies = [
 web = [
     "streamlit>=1.60",
 ]
+pipelines = [
+    "psycopg[binary,pool]>=3.2",
+    "redis>=5.0",
+]
 
 [project.scripts]
 sd-tema5 = "sd_tema5.cli:main"
@@ -25,6 +29,8 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "psycopg[binary,pool]>=3.2",
+    "redis>=5.0",
     "matplotlib>=3.9",
     "mypy>=1.13",
     "pyright>=1.1.390",
@@ -34,7 +40,7 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "pipelines"]
 addopts = "-ra"
 filterwarnings = ["error"]
 
@@ -47,7 +53,7 @@ show_column_numbers = true
 pretty = true
 
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "pipelines"]
 exclude = [".venv", "resultados", "docs"]
 typeCheckingMode = "strict"
 pythonVersion = "3.12"
@@ -63,3 +69,4 @@ ignore = ["E501", "UP040", "SIM105", "SIM117"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["D100", "D101", "D102", "D103"]
+"pipelines/*/tests/*" = ["D100", "D101", "D102", "D103"]

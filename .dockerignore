@@ -1,0 +1,17 @@
+.git
+.venv
+.mypy_cache
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+dados
+resultados
+docs
+data
+scripts
+web
+tests
+**/tests
+*.pdf
+.env

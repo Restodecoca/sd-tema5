@@ -136,6 +136,9 @@ experimentos 4 e 8). A bateria completa leva cerca de 1 min 30 s.
 | `web/app.py` | frontend opcional em Streamlit |
 | `scripts/gerar_apresentacao.py` | geração reproduzível dos slides com python-pptx |
 | `scripts/gerar_diagramas.py` | diagrama UML de casos de uso (Matplotlib) |
+| `pipelines/vtex/` | motor comum dos pipelines de sites reais (coleta, sitemap, extração, armazenamento SQLite/Postgres, cache Redis, servidor TCP, CLI) |
+| `pipelines/<farmacia>/` | pipeline de cada farmácia: domínio, porta, extrator (se próprio) e testes |
+| `Dockerfile`, `compose.yaml` | imagem única e orquestração: pipelines, Postgres, Redis e (opcional) o trabalho original |
 
 ## Requisitos do trabalho atendidos
 
@@ -156,8 +159,9 @@ experimentos 4 e 8). A bateria completa leva cerca de 1 min 30 s.
 ## Qualidade
 
 ```bash
-uv run pytest -q          # 152 testes
-uv run mypy src tests     # strict, sem erros
+uv run pytest -q          # 213 testes (152 do trabalho + 61 dos pipelines); 5 usam Postgres/Redis
+                          # e só rodam com TEST_DATABASE_URL / TEST_REDIS_URL (veja a seção Docker)
+uv run mypy src tests pipelines   # strict, sem erros
 uv run pyright            # strict, sem erros
 uv run ruff check .       # lint/docstrings, sem erros
 ```
@@ -175,6 +179,11 @@ uv run ruff check .       # lint/docstrings, sem erros
 - [`docs/apresentacao.md`](docs/apresentacao.md) — conteúdo dos slides.
 - [`docs/apresentacao.pptx`](docs/apresentacao.pptx) — slides prontos (editáveis).
 - [`docs/apresentacao.pdf`](docs/apresentacao.pdf) — versão em PDF dos slides.
+- [`pipelines/vtex/README.md`](pipelines/vtex/README.md) — motor comum dos pipelines e como adicionar uma farmácia.
+- [`compose.yaml`](compose.yaml) e [`Dockerfile`](Dockerfile) — orquestração dos containers (seção Docker acima).
+- [`pipelines/paguemenos/README.md`](pipelines/paguemenos/README.md),
+  [`pipelines/extrafarma/README.md`](pipelines/extrafarma/README.md),
+  [`pipelines/drogariaspacheco/README.md`](pipelines/drogariaspacheco/README.md) — pipeline de cada farmácia.
 
 ## Frontend opcional (Streamlit)
 
@@ -187,6 +196,131 @@ O painel consome o agregador já em execução. A porta padrão é `9106`, usada
 pela demo; no modo manual (agregador em `9000`), ajuste a porta na barra lateral.
 A CLI continua sendo a interface principal exigida pelo trabalho; o frontend é
 um extra para a demonstração.
+
+## Pipelines de sites reais (extra)
+
+Além do agregador com dados simulados (que é o escopo do trabalho), o repositório tem
+**pipelines de dados que monitoram o preço de farmácias reais**. Cada farmácia tem a sua pasta
+em `pipelines/`; o motor genérico fica em `pipelines/vtex/`.
+
+```text
+sitemap.xml ─▶ descobrir ─▶ coletar ─▶ extrair ─▶ normalizar ─▶ SQLite (catálogo + histórico)
+                                                                  │
+                                              servidor TCP (JSON por linha) ◀── consultar
+```
+
+| Pasta | Site | Plataforma | Extração | Porta | Banco |
+| --- | --- | --- | --- | --- | --- |
+| `pipelines/paguemenos/` | www.paguemenos.com.br | VTEX IO | JSON-LD (padrão) | 9200 | `dados/paguemenos.sqlite` |
+| `pipelines/extrafarma/` | www.extrafarma.com.br | VTEX IO | JSON-LD (padrão) | 9201 | `dados/extrafarma.sqlite` |
+| `pipelines/drogariaspacheco/` | www.drogariaspacheco.com.br | VTEX legado | `skuJson` (própria) | 9202 | `dados/drogariaspacheco.sqlite` |
+
+```bash
+# um ciclo de coleta (50 produtos, 1 requisição/s) e sai
+uv run python -m pipelines.paguemenos coletar --limite 50
+
+# servidor: coleta periódica (a cada 6 h) e consultas TCP
+uv run python -m pipelines.paguemenos servir
+
+# em outro terminal: status, busca por termo ou histórico de um SKU
+uv run python -m pipelines.paguemenos consultar --termo dipirona
+uv run python -m pipelines.paguemenos consultar --sku 00007536
+```
+
+Troque `paguemenos` por `extrafarma` ou `drogariaspacheco` para as outras farmácias.
+
+- **Histórico de preços:** uma linha só é gravada quando o preço ou a disponibilidade mudam.
+- **Boa conduta:** só lê sitemaps e páginas de produto, respeita o `robots.txt`, usa
+  User-Agent identificado, 1 requisição por segundo e recuo exponencial. Resposta **403** ou
+  **429 persistente encerra o ciclo**: o pipeline nunca tenta contornar bloqueios.
+- **Drogasil** ficou de fora de propósito: o site bloqueia clientes automatizados (403, Akamai).
+- **Fontes não independentes:** Pague Menos e Extrafarma são do mesmo grupo e devolveram os
+  mesmos preços nos produtos testados. Considere isso antes de tratá-las como fontes distintas.
+- Sem configuração, os dados vão para um SQLite em `dados/` (ignorado pelo git). Com
+  `DATABASE_URL` usam **Postgres** e com `REDIS_URL` ganham **cache Redis** (veja a seção Docker).
+  Os testes não acessam a rede.
+- Antes de usar em volume, confira os termos de uso de cada site.
+
+Para adicionar uma farmácia VTEX, veja [`pipelines/vtex/README.md`](pipelines/vtex/README.md).
+
+## Docker: pipelines em servidores separados, Postgres e Redis
+
+```text
+ pipeline-paguemenos ──┐                         ┌─▶ Postgres 17  (schema por loja)
+ pipeline-extrafarma ──┼─ leitura/escrita ───────┤
+ pipeline-drogariaspacheco ┘        │            └─▶ Redis 7      (cache de leituras)
+        │ TCP 9200 / 9201 / 9202    └─ consultar: Redis → (miss) → Postgres
+        ▼
+      clientes
+```
+
+Cada pipeline é **um container próprio** (mesma imagem, comando diferente). Subir tudo:
+
+```bash
+cp .env.example .env              # opcional: troque a senha do Postgres
+docker compose up -d --build      # postgres, redis e os 3 pipelines
+docker compose ps                 # todos devem ficar "healthy"
+```
+
+| Serviço | Porta no host | Função |
+| --- | --- | --- |
+| `pipeline-paguemenos` | 9200 | coleta e serve a Pague Menos |
+| `pipeline-extrafarma` | 9201 | coleta e serve a Extrafarma |
+| `pipeline-drogariaspacheco` | 9202 | coleta e serve as Drogarias Pacheco |
+| `postgres` | 5432 | dados (volume `postgres_dados`) |
+| `redis` | 6379 | cache (sem persistência, 128 MB, descarte LRU) |
+
+Todas as portas escutam só em `127.0.0.1`. Consultas (dentro do container, que já tem a CLI):
+
+```bash
+docker compose exec pipeline-paguemenos python -m pipelines.paguemenos consultar --termo dipirona
+docker compose exec pipeline-paguemenos python -m pipelines.paguemenos consultar   # status + cache
+docker compose exec postgres psql -U pipelines -d pipelines -c "select count(*) from paguemenos.produtos"
+docker compose logs -f pipeline-drogariaspacheco
+```
+
+Variáveis (`.env`): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `LIMITE` (produtos por
+ciclo, padrão 200), `CICLO_MIN` (minutos entre ciclos, padrão 360) e `CACHE_TTL_S` (padrão 300).
+Para um teste curto: `LIMITE=5 docker compose up -d`.
+
+**Como o armazenamento funciona**
+
+- **Postgres:** um *schema* por loja (`paguemenos`, `extrafarma`, `drogariaspacheco`) com as
+  mesmas tabelas do SQLite (`produtos`, `precos`, `erros`, `ciclos`). Cada pipeline só escreve
+  no seu schema, e o histórico de preços sobrevive a reinícios (a coleta pula o que já está
+  fresco, conforme `--ttl-horas`).
+- **Redis:** cache das leituras `consultar`, `historico` e `status`, com validade de
+  `CACHE_TTL_S`. Quando um preço novo é gravado, a **versão** da loja sobe e as entradas antigas
+  deixam de valer na hora, sem precisar apagá-las. Se o Redis cair, o serviço continua lendo
+  direto do Postgres. O `status` mostra `cache: {acertos, faltas}`.
+- **SQLite continua sendo o padrão local:** sem `DATABASE_URL` nada muda. O trabalho original
+  (4 farmácias simuladas, **um SQLite por farmácia**, como o enunciado pede) **não** foi migrado.
+
+Rodar com Postgres/Redis fora do Docker, ou os testes que dependem deles:
+
+```bash
+docker compose up -d postgres redis
+export DATABASE_URL=postgresql://pipelines:pipelines@127.0.0.1:5432/pipelines
+export REDIS_URL=redis://127.0.0.1:6379/0
+uv sync --extra pipelines
+uv run python -m pipelines.paguemenos coletar --limite 20
+
+TEST_DATABASE_URL=$DATABASE_URL TEST_REDIS_URL=redis://127.0.0.1:6379/1 uv run pytest -q pipelines
+```
+
+**Trabalho original em containers** (perfil opcional): agregador e 4 farmácias simuladas, cada
+uma com seu SQLite no volume `trabalho_dados`.
+
+```bash
+docker compose --profile trabalho up -d --build
+docker compose exec agregador python -m sd_tema5 cliente --porta 9000 --produtos dipirona:3 soro:2 protetor
+```
+
+Parar: `docker compose --profile trabalho stop`. Apagar também os dados:
+`docker compose --profile trabalho down -v`.
+
+**Atenção:** o `compose.yaml` usa a senha padrão `pipelines` se não houver `.env`. Isso serve para
+desenvolvimento local; troque-a antes de expor o Postgres fora do seu computador.
 
 ## Dados simulados
 
