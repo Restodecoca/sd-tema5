@@ -1,5 +1,5 @@
 # Pipelines em containers separados + Postgres (dados) + Redis (cache).
-#   docker compose up -d --build                      # postgres, redis e os 3 pipelines
+#   docker compose up -d --build                      # postgres, redis e os 4 pipelines
 #   docker compose --profile trabalho up -d --build   # + agregador e 4 farmacias simuladas
 name: sd-tema5
 
@@ -79,6 +79,18 @@ services:
     ports: ["127.0.0.1:9202:9202"]
     healthcheck:
       test: ["CMD", "python", "-m", "pipelines.drogariaspacheco", "consultar", "--porta", "9202"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+
+  pipeline-venancio:
+    <<: *pipeline
+    container_name: pipeline-venancio
+    command: ["python", "-m", "pipelines.venancio", "servir", "--host", "0.0.0.0", "--porta", "9203", "--limite", "${LIMITE:-200}", "--ciclo-min", "${CICLO_MIN:-360}", "--cache-ttl-s", "${CACHE_TTL_S:-300}"]
+    ports: ["127.0.0.1:9203:9203"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "pipelines.venancio", "consultar", "--porta", "9203"]
       interval: 30s
       timeout: 10s
       start_period: 20s

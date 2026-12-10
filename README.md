@@ -159,7 +159,7 @@ experimentos 4 e 8). A bateria completa leva cerca de 1 min 30 s.
 ## Qualidade
 
 ```bash
-uv run pytest -q          # 213 testes (152 do trabalho + 61 dos pipelines); 5 usam Postgres/Redis
+uv run pytest -q          # 217 testes (152 do trabalho + 65 dos pipelines); 5 usam Postgres/Redis
                           # e só rodam com TEST_DATABASE_URL / TEST_REDIS_URL (veja a seção Docker)
 uv run mypy src tests pipelines   # strict, sem erros
 uv run pyright            # strict, sem erros
@@ -183,7 +183,8 @@ uv run ruff check .       # lint/docstrings, sem erros
 - [`compose.yaml`](compose.yaml) e [`Dockerfile`](Dockerfile) — orquestração dos containers (seção Docker acima).
 - [`pipelines/paguemenos/README.md`](pipelines/paguemenos/README.md),
   [`pipelines/extrafarma/README.md`](pipelines/extrafarma/README.md),
-  [`pipelines/drogariaspacheco/README.md`](pipelines/drogariaspacheco/README.md) — pipeline de cada farmácia.
+  [`pipelines/drogariaspacheco/README.md`](pipelines/drogariaspacheco/README.md),
+  [`pipelines/venancio/README.md`](pipelines/venancio/README.md) — pipeline de cada farmácia.
 
 ## Frontend opcional (Streamlit)
 
@@ -214,6 +215,7 @@ sitemap.xml ─▶ descobrir ─▶ coletar ─▶ extrair ─▶ normalizar ─
 | `pipelines/paguemenos/` | www.paguemenos.com.br | VTEX IO | JSON-LD (padrão) | 9200 | `dados/paguemenos.sqlite` |
 | `pipelines/extrafarma/` | www.extrafarma.com.br | VTEX IO | JSON-LD (padrão) | 9201 | `dados/extrafarma.sqlite` |
 | `pipelines/drogariaspacheco/` | www.drogariaspacheco.com.br | VTEX legado | `skuJson` (própria) | 9202 | `dados/drogariaspacheco.sqlite` |
+| `pipelines/venancio/` | www.drogariavenancio.com.br | VTEX | JSON-LD (padrão) | 9203 | `dados/venancio.sqlite` |
 
 ```bash
 # um ciclo de coleta (50 produtos, 1 requisição/s) e sai
@@ -227,7 +229,7 @@ uv run python -m pipelines.paguemenos consultar --termo dipirona
 uv run python -m pipelines.paguemenos consultar --sku 00007536
 ```
 
-Troque `paguemenos` por `extrafarma` ou `drogariaspacheco` para as outras farmácias.
+Troque `paguemenos` por `extrafarma`, `drogariaspacheco` ou `venancio` para as outras farmácias.
 
 - **Histórico de preços:** uma linha só é gravada quando o preço ou a disponibilidade mudam.
 - **Boa conduta:** só lê sitemaps e páginas de produto, respeita o `robots.txt`, usa
@@ -246,10 +248,11 @@ Para adicionar uma farmácia VTEX, veja [`pipelines/vtex/README.md`](pipelines/v
 ## Docker: pipelines em servidores separados, Postgres e Redis
 
 ```text
- pipeline-paguemenos ──┐                         ┌─▶ Postgres 17  (schema por loja)
- pipeline-extrafarma ──┼─ leitura/escrita ───────┤
- pipeline-drogariaspacheco ┘        │            └─▶ Redis 7      (cache de leituras)
-        │ TCP 9200 / 9201 / 9202    └─ consultar: Redis → (miss) → Postgres
+ pipeline-paguemenos ───────┐
+ pipeline-extrafarma ───────┤                    ┌─▶ Postgres 17  (schema por loja)
+ pipeline-drogariaspacheco ─┼─ leitura/escrita ──┤
+ pipeline-venancio ─────────┘                    └─▶ Redis 7      (cache de leituras)
+        │ TCP 9200 / 9201 / 9202 / 9203             └─ consultar: Redis → (miss) → Postgres
         ▼
       clientes
 ```
@@ -258,7 +261,7 @@ Cada pipeline é **um container próprio** (mesma imagem, comando diferente). Su
 
 ```bash
 cp .env.example .env              # opcional: troque a senha do Postgres
-docker compose up -d --build      # postgres, redis e os 3 pipelines
+docker compose up -d --build      # postgres, redis e os 4 pipelines
 docker compose ps                 # todos devem ficar "healthy"
 ```
 
@@ -267,6 +270,7 @@ docker compose ps                 # todos devem ficar "healthy"
 | `pipeline-paguemenos` | 9200 | coleta e serve a Pague Menos |
 | `pipeline-extrafarma` | 9201 | coleta e serve a Extrafarma |
 | `pipeline-drogariaspacheco` | 9202 | coleta e serve as Drogarias Pacheco |
+| `pipeline-venancio` | 9203 | coleta e serve a Drogaria Venancio |
 | `postgres` | 5432 | dados (volume `postgres_dados`) |
 | `redis` | 6379 | cache (sem persistência, 128 MB, descarte LRU) |
 
@@ -285,7 +289,7 @@ Para um teste curto: `LIMITE=5 docker compose up -d`.
 
 **Como o armazenamento funciona**
 
-- **Postgres:** um *schema* por loja (`paguemenos`, `extrafarma`, `drogariaspacheco`) com as
+- **Postgres:** um *schema* por loja (`paguemenos`, `extrafarma`, `drogariaspacheco`, `venancio`) com as
   mesmas tabelas do SQLite (`produtos`, `precos`, `erros`, `ciclos`). Cada pipeline só escreve
   no seu schema, e o histórico de preços sobrevive a reinícios (a coleta pula o que já está
   fresco, conforme `--ttl-horas`).

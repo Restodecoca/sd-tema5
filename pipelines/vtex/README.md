@@ -36,6 +36,7 @@ porta padrão); todo o resto vem daqui.
 | `paguemenos/` | www.paguemenos.com.br | VTEX IO | JSON-LD (padrão) |
 | `extrafarma/` | www.extrafarma.com.br | VTEX IO | JSON-LD (padrão) |
 | `drogariaspacheco/` | www.drogariaspacheco.com.br | VTEX legado | `skuJson` (próprio) |
+| `venancio/` | www.drogariavenancio.com.br | VTEX | JSON-LD (padrão) |
 
 Farmácias que bloqueiam clientes automatizados (como o Drogasil, que responde 403) ficam
 fora: o pipeline não tenta contornar bloqueios.
