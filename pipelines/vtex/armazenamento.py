@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from pipelines.vtex.modelos import ProdutoColetado
+from pipelines.vtex.normalizacao import simplificar
 
 _ESQUEMA = """
 CREATE TABLE IF NOT EXISTS produtos (
@@ -154,20 +155,25 @@ class Armazenamento:
         return {linha["url"] for linha in linhas}
 
     def buscar(self, termo: str, limite: int = 20) -> list[dict[str, Any]]:
-        """Busca por trecho do nome/marca, com o preco mais recente, do mais barato ao mais caro."""
-        padrao = f"%{termo.strip()}%"
+        """Produtos cujo nome/marca tem todas as palavras do termo, do mais barato ao mais caro."""
+        palavras = simplificar(termo).split()
+        if not palavras:
+            return []
+        # ``condicoes`` so repete um trecho fixo; as palavras vao como parametros.
+        condicoes = " AND ".join(["simplifica(p.nome || ' ' || coalesce(p.marca, '')) LIKE ?"] * len(palavras))
         with closing(self._conectar()) as conexao:
+            conexao.create_function("simplifica", 1, simplificar, deterministic=True)
             linhas = conexao.execute(
-                """
-                SELECT p.sku, p.nome, p.marca, p.url, pr.preco_centavos, pr.disponivel,
+                f"""
+                SELECT p.sku, p.nome, p.marca, p.gtin, p.url, pr.preco_centavos, pr.disponivel,
                        pr.coletado_em
                 FROM produtos p
                 JOIN precos pr ON pr.id = (SELECT MAX(id) FROM precos WHERE sku = p.sku)
-                WHERE p.nome LIKE ? OR p.marca LIKE ?
+                WHERE {condicoes}
                 ORDER BY pr.preco_centavos IS NULL, pr.preco_centavos, p.nome
                 LIMIT ?
                 """,
-                (padrao, padrao, limite),
+                (*(f"%{palavra}%" for palavra in palavras), limite),
             ).fetchall()
         return [{**dict(linha), "disponivel": bool(linha["disponivel"])} for linha in linhas]
 

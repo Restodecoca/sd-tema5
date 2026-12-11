@@ -90,6 +90,15 @@ def test_buscar_ordena_por_preco_e_ignora_caixa(repo: Repositorio) -> None:
     assert repo.buscar("marca x", limite=10)  # busca tambem pela marca
 
 
+def test_buscar_por_palavras_sem_acento_e_com_dose_separada(repo: Repositorio) -> None:
+    repo.salvar_produto(_produto("1", "Analgésico Dipirona Sódica 500 mg", 500))
+    repo.salvar_produto(_produto("2", "Dipirona 1g", 900))
+    for termo in ("dipirona 500mg", "500 MG dipirona", "analgesico sodica", "marca x sódica"):
+        assert [a["sku"] for a in repo.buscar(termo)] == ["1"], termo
+    assert repo.buscar("%") == []
+    assert "gtin" in repo.buscar("dipirona")[0]
+
+
 def test_urls_recentes(repo: Repositorio) -> None:
     repo.salvar_produto(_produto("1", "A", 100))
     assert repo.urls_recentes(24) == {"https://loja.exemplo.com.br/1/p"}

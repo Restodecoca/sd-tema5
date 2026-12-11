@@ -136,7 +136,7 @@ experimentos 4 e 8). A bateria completa leva cerca de 1 min 30 s.
 | `web/app.py` | frontend opcional em Streamlit |
 | `scripts/gerar_apresentacao.py` | geração reproduzível dos slides com python-pptx |
 | `scripts/gerar_diagramas.py` | diagrama UML de casos de uso (Matplotlib) |
-| `pipelines/vtex/` | motor comum dos pipelines de sites reais (coleta, sitemap, extração, armazenamento SQLite/Postgres, cache Redis, servidor TCP, CLI) |
+| `pipelines/vtex/` | motor comum dos pipelines de sites reais (coleta, sitemap, extração, armazenamento SQLite/Postgres, cache Redis, API REST, CLI) |
 | `pipelines/<farmacia>/` | pipeline de cada farmácia: domínio, porta, extrator (se próprio) e testes |
 | `Dockerfile`, `compose.yaml` | imagem única e orquestração: pipelines, Postgres, Redis e (opcional) o trabalho original |
 
@@ -159,7 +159,7 @@ experimentos 4 e 8). A bateria completa leva cerca de 1 min 30 s.
 ## Qualidade
 
 ```bash
-uv run pytest -q          # 227 testes (152 do trabalho + 75 dos pipelines); 6 usam Postgres/Redis
+uv run pytest -q          # 235 testes (152 do trabalho + 83 dos pipelines); 7 usam Postgres/Redis
                           # e só rodam com TEST_DATABASE_URL / TEST_REDIS_URL (veja a seção Docker)
 uv run mypy src tests pipelines   # strict, sem erros
 uv run pyright            # strict, sem erros
@@ -207,7 +207,7 @@ em `pipelines/`; o motor genérico fica em `pipelines/vtex/`.
 ```text
 sitemap.xml ─▶ descobrir ─▶ coletar ─▶ extrair ─▶ normalizar ─▶ SQLite (catálogo + histórico)
                                                                   │
-                                              servidor TCP (JSON por linha) ◀── consultar
+                                              API REST (JSON) ◀── consultar
 ```
 
 | Pasta | Site | Plataforma | Extração | Porta | Banco |
@@ -221,7 +221,7 @@ sitemap.xml ─▶ descobrir ─▶ coletar ─▶ extrair ─▶ normalizar ─
 # um ciclo de coleta (50 produtos, 1 requisição/s) e sai
 uv run python -m pipelines.paguemenos coletar --limite 50
 
-# servidor: coleta periódica (a cada 6 h) e consultas TCP
+# serviço REST, com coleta periódica (a cada 6 h)
 uv run python -m pipelines.paguemenos servir
 
 # em outro terminal: status, busca por termo ou histórico de um SKU
@@ -257,6 +257,51 @@ descartados). O `compose.yaml` já usa essa lista.
   Os testes não acessam a rede.
 - Antes de usar em volume, confira os termos de uso de cada site.
 
+## Serviços de farmácia em REST
+
+Cada farmácia é um serviço HTTP independente (FastAPI). O protocolo é **REST com JSON**:
+
+```bash
+uv run python -m pipelines.venancio servir --sem-coleta     # só atende, sem acessar o site
+curl 'http://127.0.0.1:9203/api/produtos?nome=dorflex&limite=1'
+```
+
+```json
+{
+  "servico": "venancio",
+  "status": "sucesso",
+  "consulta": "dorflex",
+  "resultados": [
+    {
+      "sku": "123", "nome": "Dorflex 36 Comprimidos", "marca": "Sanofi",
+      "gtin": "7891058017507", "url": "https://.../p",
+      "preco": 25.99, "preco_centavos": 2599, "disponivel": true,
+      "coletado_em": "2026-12-10T22:04:39+00:00"
+    }
+  ]
+}
+```
+
+(valores ilustrativos). Erros usam o mesmo envelope, `{"servico", "status": "erro", "erro"}`,
+com o código HTTP: 422 (pedido inválido), 401/403 (administração), 503 (indisponível).
+Os endpoints estão no [README de cada farmácia](pipelines/paguemenos/README.md#api-rest-json)
+e em `/docs` de cada serviço.
+
+### Simulação de falhas
+
+```bash
+alias farmacia='uv run python -m pipelines.venancio'
+farmacia falha atraso --atraso-ms 3000 --duracao-s 60   # responde com 3 s de atraso
+farmacia falha indisponivel                             # responde 503
+farmacia falha intermitente --falhas 2                  # falha 2 vezes e se recupera
+farmacia falha normal                                   # recuperação imediata
+```
+
+O mesmo vale por HTTP: `PUT /api/admin/falhas` com
+`{"modo": "atraso", "atraso_ms": 3000, "duracao_s": 60}`. Com `ADMIN_TOKEN` definido, envie
+o cabeçalho `X-Admin-Token`; sem ele, a administração só é aceita da própria máquina.
+Para uma queda real (conexão recusada), encerre o processo ou use `docker compose stop`.
+
 Para adicionar uma farmácia VTEX, veja [`pipelines/vtex/README.md`](pipelines/vtex/README.md).
 
 ## Docker: pipelines em servidores separados, Postgres e Redis
@@ -266,7 +311,7 @@ Para adicionar uma farmácia VTEX, veja [`pipelines/vtex/README.md`](pipelines/v
  pipeline-extrafarma ───────┤                    ┌─▶ Postgres 17  (schema por loja)
  pipeline-drogariaspacheco ─┼─ leitura/escrita ──┤
  pipeline-venancio ─────────┘                    └─▶ Redis 7      (cache de leituras)
-        │ TCP 9200 / 9201 / 9202 / 9203             └─ consultar: Redis → (miss) → Postgres
+        │ HTTP 9200 / 9201 / 9202 / 9203            └─ consultar: Redis → (miss) → Postgres
         ▼
       clientes
 ```
@@ -297,7 +342,7 @@ docker compose exec postgres psql -U pipelines -d pipelines -c "select count(*) 
 docker compose logs -f pipeline-drogariaspacheco
 ```
 
-Variáveis (`.env`): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `LIMITE` (produtos por
+Variáveis (`.env`): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `ADMIN_TOKEN` (padrão `demo-local`), `LIMITE` (produtos por
 ciclo, padrão 500), `CICLO_MIN` (minutos entre ciclos, padrão 360) e `CACHE_TTL_S` (padrão 300).
 Para um teste curto: `LIMITE=5 docker compose up -d`.
 

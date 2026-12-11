@@ -7,7 +7,7 @@ Pipeline de dados que monitora os preços do site <https://www.paguemenos.com.br
 
 Esta pasta contém só o que é **específico** da Pague Menos: o domínio e as portas
 (`__init__.py`), o ponto de entrada (`__main__.py`) e os testes com uma página real.
-O motor (coleta, sitemap, extração, SQLite, servidor TCP e CLI) é a base VTEX comum em
+O motor (coleta, sitemap, extração, SQLite, API REST e CLI) é a base VTEX comum em
 [`../vtex/`](../vtex/), compartilhada com as outras farmácias VTEX.
 
 ```text
@@ -37,16 +37,20 @@ O banco fica em `dados/paguemenos.sqlite` (ignorado pelo git). Opções úteis:
 `--shards N` (quantos arquivos de sitemap ler; cada um tem milhares de produtos),
 `--ttl-horas` (não recoleta antes disso), `--intervalo-s` (espaço entre requisições).
 
-### Protocolo do servidor
+### API REST (JSON)
 
-Uma mensagem JSON por linha, uma resposta por linha:
+| Método e caminho | Função |
+| --- | --- |
+| `GET /api/produtos?nome=dorflex&limite=20` | busca por palavras (ignora acentos e ordem) |
+| `GET /api/produtos/{sku}/historico` | mudanças de preço de um SKU |
+| `GET /api/saude` | situação do serviço e totais |
+| `GET /api/vivo` | o processo está de pé (usado pelo healthcheck; nunca simulado) |
+| `GET` e `PUT /api/admin/falhas` | consulta e configura a falha simulada |
+| `POST /api/admin/coletar` | antecipa um ciclo de coleta |
 
-```json
-{"op": "status"}
-{"op": "consultar", "termo": "dipirona", "limite": 10}
-{"op": "historico", "sku": "00007536"}
-{"op": "coletar"}
-```
+A documentação interativa fica em `/docs` (ex.: <http://127.0.0.1:9200/docs>).
+
+Formato das respostas e simulação de falhas: [README principal](../../README.md#serviços-de-farmácia-em-rest).
 
 ## Boa conduta na coleta
 

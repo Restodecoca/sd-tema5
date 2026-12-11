@@ -1,15 +1,10 @@
 from __future__ import annotations
 
-import json
-import socket
-import threading
 from pathlib import Path
-from typing import Any
 
 from pipelines.vtex.armazenamento import Armazenamento
 from pipelines.vtex.coleta import AcessoBloqueado, LimitadorDeTaxa
 from pipelines.vtex.pipeline import executar_ciclo
-from pipelines.vtex.servidor import ServidorPipeline
 from pipelines.vtex.sitemap import descobrir
 from pipelines.vtex.tests.apoio import (
     BASE,
@@ -98,31 +93,3 @@ def test_limitador_de_taxa_espaca_requisicoes() -> None:
     for _ in range(3):
         limitador.aguardar()
     assert esperas == [1.0, 1.0]
-
-
-def test_servidor_tcp_consulta_e_historico(tmp_path: Path) -> None:
-    banco = Armazenamento(tmp_path / "t.sqlite")
-    executar_ciclo(_site(), banco, SITE, shards=2, ttl_horas=0)
-    with ServidorPipeline(("127.0.0.1", 0), banco) as servidor:
-        porta = int(servidor.server_address[1])
-        thread = threading.Thread(target=servidor.serve_forever, daemon=True)
-        thread.start()
-        try:
-
-            def pedir(corpo: bytes) -> dict[str, Any]:
-                with socket.create_connection(("127.0.0.1", porta), timeout=5) as c:
-                    c.sendall(corpo + b"\n")
-                    with c.makefile("rb") as arquivo:
-                        resposta: dict[str, Any] = json.loads(arquivo.readline())
-                        return resposta
-
-            achados = pedir(b'{"op":"consultar","termo":"produto"}')
-            assert [r["sku"] for r in achados["resultados"]] == ["B", "C", "A"]
-            assert pedir(b'{"op":"historico","sku":"B"}')["status"] == "ok"
-            assert pedir(b'{"op":"status"}')["produtos"] == 3
-            assert pedir(b"nao e json")["status"] == "erro"
-            assert pedir(b'{"op":"x"}')["status"] == "erro"
-            assert pedir(b'{"op":"consultar","termo":" "}')["status"] == "erro"
-        finally:
-            servidor.shutdown()
-            thread.join(timeout=5)

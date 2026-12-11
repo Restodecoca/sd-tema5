@@ -3,7 +3,7 @@
 Monitora os preços de <https://www.drogariaspacheco.com.br/>. Diferente da Pague Menos e da
 Extrafarma, este site usa o **VTEX legado** (CMS Portal): as páginas de produto **não têm
 JSON-LD**, então esta pasta tem um extrator próprio. O resto do motor é a base comum em
-[`../vtex/`](../vtex/) (sitemap, coleta educada, SQLite, servidor TCP, CLI).
+[`../vtex/`](../vtex/) (sitemap, coleta educada, SQLite, API REST, CLI).
 
 ## O que é específico daqui
 
@@ -30,7 +30,7 @@ uv run python -m pipelines.drogariaspacheco consultar --termo dipirona
 ```
 
 O sitemap tem 86 shards `product-N.xml` de 1000 produtos; `--shards N` escolhe quantos
-ler. Banco em `dados/drogariaspacheco.sqlite`. Demais opções e o protocolo TCP:
+ler. Banco em `dados/drogariaspacheco.sqlite`. Demais opções e o API REST:
 [`../paguemenos/README.md`](../paguemenos/README.md).
 
 ## Conduta

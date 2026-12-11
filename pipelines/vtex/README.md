@@ -17,8 +17,10 @@ porta padrão); todo o resto vem daqui.
 | `cache.py` | `RepositorioComCache`: cache Redis em volta de qualquer repositório, com invalidação por versão |
 | `fabrica.py` | `criar_repositorio`: escolhe SQLite ou Postgres (`DATABASE_URL`) e liga o Redis (`REDIS_URL`) |
 | `pipeline.py` | `executar_ciclo`: descobrir → coletar → extrair → carregar; o extrator é plugável |
-| `servidor.py` | `Agendador` de ciclos + servidor TCP (JSON por linha) |
-| `cli.py` | `main(site, extrator=...)`: subcomandos `coletar`, `servir`, `consultar`; trata SIGTERM do `docker stop` |
+| `api.py` | API REST/JSON do serviço (FastAPI) |
+| `falhas.py` | simulação de atraso, indisponibilidade, falhas intermitentes e recuperação |
+| `agendador.py` | ciclos de coleta periódicos |
+| `cli.py` | `main(site, extrator=...)`: subcomandos `coletar`, `servir`, `consultar`, `falha`; trata SIGTERM do `docker stop` |
 
 ## Adicionar uma nova farmácia VTEX
 

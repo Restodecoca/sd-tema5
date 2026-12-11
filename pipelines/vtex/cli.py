@@ -1,4 +1,4 @@
-"""Linha de comando: ``coletar`` (um ciclo), ``servir`` (daemon + TCP) e ``consultar``."""
+"""Linha de comando: ``coletar``, ``servir`` (API REST + coleta), ``consultar`` e ``falha``."""
 
 from __future__ import annotations
 
@@ -8,19 +8,26 @@ import json
 import logging
 import os
 import signal
-import socket
+import urllib.error
+import urllib.request
 from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 from types import FrameType
+from typing import get_args
+from urllib.parse import quote, urlencode
 
+import uvicorn
+
+from pipelines.vtex.agendador import Agendador
+from pipelines.vtex.api import criar_app
 from pipelines.vtex.coleta import HttpFetcher, SiteVtex
 from pipelines.vtex.extracao import extrair_produto
 from pipelines.vtex.fabrica import criar_repositorio
+from pipelines.vtex.falhas import Modo
 from pipelines.vtex.modelos import ResumoCiclo
 from pipelines.vtex.pipeline import Extrator, executar_ciclo
 from pipelines.vtex.repositorio import Repositorio, fechando
-from pipelines.vtex.servidor import Agendador, ServidorPipeline
 from pipelines.vtex.termos import filtro_por_termos, ler_termos
 
 
@@ -58,11 +65,17 @@ def _parser(site: SiteVtex) -> argparse.ArgumentParser:
     coletar = sub.add_parser("coletar", help="roda um ciclo do pipeline e sai")
     opcoes_coleta(coletar)
 
-    servir = sub.add_parser("servir", help="roda ciclos periodicos e atende consultas TCP")
+    servir = sub.add_parser("servir", help="atende a API REST e coleta periodicamente")
     opcoes_coleta(servir)
     servir.add_argument("--host", default="127.0.0.1")
     servir.add_argument("--porta", type=int, default=site.porta_padrao)
     servir.add_argument("--ciclo-min", type=float, default=360.0, help="minutos entre ciclos")
+    servir.add_argument("--sem-coleta", action="store_true", help="so atende, sem acessar o site")
+    servir.add_argument(
+        "--admin-token",
+        default=os.environ.get("ADMIN_TOKEN"),
+        help="exigido em /api/admin (padrao: env ADMIN_TOKEN; sem ele, so acesso local)",
+    )
 
     consultar = sub.add_parser("consultar", help="consulta um servidor em execucao")
     consultar.add_argument("--host", default="127.0.0.1")
@@ -70,6 +83,16 @@ def _parser(site: SiteVtex) -> argparse.ArgumentParser:
     consultar.add_argument("--termo")
     consultar.add_argument("--sku")
     consultar.add_argument("--limite", type=int, default=10)
+    consultar.add_argument("--vivo", action="store_true", help="so verifica se o processo responde")
+
+    falha = sub.add_parser("falha", help="simula uma falha em um servidor em execucao")
+    falha.add_argument("modo", choices=get_args(Modo))
+    falha.add_argument("--host", default="127.0.0.1")
+    falha.add_argument("--porta", type=int, default=site.porta_padrao)
+    falha.add_argument("--atraso-ms", type=float, default=0.0)
+    falha.add_argument("--falhas", type=int, default=0, help="quantas requisicoes falham")
+    falha.add_argument("--duracao-s", type=float, help="volta ao normal depois deste prazo")
+    falha.add_argument("--admin-token", default=os.environ.get("ADMIN_TOKEN"))
     return parser
 
 
@@ -109,18 +132,46 @@ def _ciclo(
     )
 
 
+def _chamar(pedido: urllib.request.Request) -> int:
+    """Faz a requisicao, imprime o JSON e devolve 0 so em caso de sucesso."""
+    try:
+        with urllib.request.urlopen(pedido, timeout=10) as resposta:
+            corpo, codigo = resposta.read(), 0
+    except urllib.error.HTTPError as exc:
+        corpo, codigo = exc.read(), 1
+    except OSError as exc:
+        print(f"sem resposta de {pedido.full_url}: {exc}")
+        return 1
+    print(json.dumps(json.loads(corpo), ensure_ascii=False, indent=2))
+    return codigo
+
+
 def _consultar(args: argparse.Namespace) -> int:
-    if args.sku:
-        pedido: dict[str, object] = {"op": "historico", "sku": args.sku}
+    base = f"http://{args.host}:{args.porta}/api"
+    if args.vivo:
+        url = f"{base}/vivo"
+    elif args.sku:
+        url = f"{base}/produtos/{quote(args.sku, safe='')}/historico"
     elif args.termo:
-        pedido = {"op": "consultar", "termo": args.termo, "limite": args.limite}
+        url = f"{base}/produtos?{urlencode({'nome': args.termo, 'limite': args.limite})}"
     else:
-        pedido = {"op": "status"}
-    with socket.create_connection((args.host, args.porta), timeout=10) as conexao:
-        conexao.sendall(json.dumps(pedido).encode() + b"\n")
-        with conexao.makefile("rb") as arquivo:
-            print(json.dumps(json.loads(arquivo.readline()), ensure_ascii=False, indent=2))
-    return 0
+        url = f"{base}/saude"
+    return _chamar(urllib.request.Request(url))
+
+
+def _falha(args: argparse.Namespace) -> int:
+    corpo = {
+        "modo": args.modo,
+        "atraso_ms": args.atraso_ms,
+        "falhas": args.falhas,
+        "duracao_s": args.duracao_s,
+    }
+    cabecalhos = {"Content-Type": "application/json"}
+    if args.admin_token:
+        cabecalhos["X-Admin-Token"] = args.admin_token
+    url = f"http://{args.host}:{args.porta}/api/admin/falhas"
+    dados = json.dumps(corpo).encode()
+    return _chamar(urllib.request.Request(url, data=dados, headers=cabecalhos, method="PUT"))
 
 
 def _ao_receber_sigterm(_sinal: int, _quadro: FrameType | None) -> None:
@@ -131,17 +182,26 @@ def _ao_receber_sigterm(_sinal: int, _quadro: FrameType | None) -> None:
 def _servir(site: SiteVtex, extrator: Extrator, args: argparse.Namespace) -> int:
     signal.signal(signal.SIGTERM, _ao_receber_sigterm)
     with fechando(_repositorio(site, args)) as banco:
-        agendador = Agendador(
-            partial(_ciclo, site, extrator, banco, args), intervalo_s=args.ciclo_min * 60
-        )
-        with ServidorPipeline((args.host, args.porta), banco, agendador) as servidor:
-            logging.info("servidor em %s:%d", args.host, args.porta)
+        agendador = None
+        if not args.sem_coleta:
+            agendador = Agendador(
+                partial(_ciclo, site, extrator, banco, args), intervalo_s=args.ciclo_min * 60
+            )
+        app = criar_app(site.nome, banco, agendador=agendador, admin_token=args.admin_token)
+        if agendador is not None:
             agendador.iniciar()
-            try:
-                servidor.serve_forever()
-            except KeyboardInterrupt:
-                logging.info("encerrando")
-            finally:
+        try:
+            uvicorn.run(
+                app,
+                host=args.host,
+                port=args.porta,
+                log_config=None,
+                timeout_graceful_shutdown=3,
+            )
+        except KeyboardInterrupt:
+            logging.info("encerrando")
+        finally:
+            if agendador is not None:
                 agendador.parar()
     return 0
 
@@ -161,4 +221,6 @@ def main(
         return 1 if resumo.abortado else 0
     if args.comando == "servir":
         return _servir(site, extrator, args)
+    if args.comando == "falha":
+        return _falha(args)
     return _consultar(args)

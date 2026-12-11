@@ -12,6 +12,7 @@ from psycopg_pool import ConnectionPool
 
 from pipelines.vtex.armazenamento import agora
 from pipelines.vtex.modelos import ProdutoColetado
+from pipelines.vtex.normalizacao import simplificar
 
 _SCHEMA_VALIDO = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 
@@ -54,6 +55,29 @@ CREATE TABLE IF NOT EXISTS ciclos (
 def _iso(valor: Any) -> str:
     """Datas saem como texto ISO-8601 (UTC), igual ao SQLite, para serializar em JSON."""
     return str(valor.isoformat(timespec="seconds"))
+
+
+# Mesma normalizacao de ``simplificar``, feita no banco (sem depender da extensao unaccent).
+_BUSCA = r"""
+SELECT p.sku, p.nome, p.marca, p.gtin, p.url, pr.preco_centavos, pr.disponivel, pr.coletado_em
+FROM produtos p
+JOIN precos pr ON pr.id = (SELECT MAX(id) FROM precos WHERE sku = p.sku)
+CROSS JOIN LATERAL (
+    SELECT regexp_replace(
+        regexp_replace(
+            translate(
+                lower(p.nome || ' ' || coalesce(p.marca, '')),
+                'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'
+            ),
+            '[^a-z0-9]+', ' ', 'g'
+        ),
+        '\y(\d+) (mg|mcg|g|ml)\y', '\1\2', 'g'
+    ) AS texto
+) AS t
+WHERE {condicao}
+ORDER BY pr.preco_centavos IS NULL, pr.preco_centavos, p.nome
+LIMIT %s
+"""
 
 
 class ArmazenamentoPostgres:
@@ -164,20 +188,15 @@ class ArmazenamentoPostgres:
         return {linha["url"] for linha in linhas}
 
     def buscar(self, termo: str, limite: int = 20) -> list[dict[str, Any]]:
-        """Busca por trecho do nome/marca (sem diferenciar caixa), do mais barato ao mais caro."""
-        padrao = f"%{termo.strip()}%"
+        """Produtos cujo nome/marca tem todas as palavras do termo, do mais barato ao mais caro."""
+        palavras = simplificar(termo).split()
+        if not palavras:
+            return []
+        condicao = sql.SQL(" AND ").join([sql.SQL("t.texto LIKE %s")] * len(palavras))
+        consulta = sql.SQL(_BUSCA).format(condicao=condicao)
         with self._pool.connection() as conexao:
             linhas = conexao.execute(
-                """
-                SELECT p.sku, p.nome, p.marca, p.url, pr.preco_centavos, pr.disponivel,
-                       pr.coletado_em
-                FROM produtos p
-                JOIN precos pr ON pr.id = (SELECT MAX(id) FROM precos WHERE sku = p.sku)
-                WHERE p.nome ILIKE %s OR p.marca ILIKE %s
-                ORDER BY pr.preco_centavos IS NULL, pr.preco_centavos, p.nome
-                LIMIT %s
-                """,
-                (padrao, padrao, limite),
+                consulta, (*(f"%{palavra}%" for palavra in palavras), limite)
             ).fetchall()
         return [{**linha, "coletado_em": _iso(linha["coletado_em"])} for linha in linhas]
 
