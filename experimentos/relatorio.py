@@ -318,12 +318,22 @@ def _grafico_2(d: dict[str, Any], pasta: Path) -> None:
     plt = _pyplot()
     figura, eixo = _eixo(plt)
     atrasos = sorted({g["atraso_ms"] for g in d["resumo"].values()})
-    for alvo, cor, marca in (("um servico", TEAL, "o"), ("todos os servicos", CORAL, "s")):
+    # "Todos" vai por baixo e mais grosso: as duas curvas coincidem (consulta em paralelo).
+    estilos = (("todos os servicos", CORAL, "s", 5.5, 8), ("um servico", TEAL, "o", 2.0, 5))
+    for alvo, cor, marca, largura, tamanho in estilos:
         grupos = [d["resumo"][f"{alvo}|{a:g}"] for a in atrasos]
         eixo.errorbar(
-            atrasos, [g["cliente"]["media"] for g in grupos], yerr=[g["cliente"]["ic95"] for g in grupos],
-            label=f"Atraso em {alvo.replace('servico', 'serviço')}", color=cor, marker=marca, linewidth=2.2, capsize=3,
-        )  # fmt: skip
+            atrasos,
+            [g["cliente"]["media"] for g in grupos],
+            yerr=[g["cliente"]["ic95"] for g in grupos],
+            label=f"Atraso em {alvo.replace('servico', 'serviço')}",
+            color=cor,
+            marker=marca,
+            markersize=tamanho,
+            linewidth=largura,
+            capsize=3,
+            zorder=3 if alvo == "um servico" else 2,
+        )
     base = d["resumo"][f"todos os servicos|{atrasos[0]:g}"]["cliente"]["media"]
     eixo.plot(
         atrasos,
