@@ -24,7 +24,8 @@ A documentação interativa fica em `http://127.0.0.1:8000/docs`.
 | --- | --- |
 | `GET /api/busca?nome=&limite=30` | consulta as farmácias e devolve os produtos consolidados |
 | `GET /api/servicos` | política em uso, circuito e disponibilidade de cada farmácia |
-| `GET /api/registros?limite=100&servico=&apenas_falhas=false` | consultas, tentativas e mudanças do circuito |
+| `GET /api/registros?limite=100&servico=&apenas_falhas=false` | consultas, tentativas e mudanças do circuito; `fonte` diz se veio do `postgres` ou da `memoria` |
+| `GET /api/saude` | o backend responde e, em `banco`, se o Postgres está acessível (sempre 200) |
 | `GET /api/servicos/{id}/falhas` | falha simulada ativa no serviço |
 | `PUT /api/servicos/{id}/falhas` | ativa ou desativa uma falha no serviço |
 | `GET /api/vivo` | o backend está de pé |
@@ -118,6 +119,38 @@ stateDiagram-v2
 tempo e erro, e o estado do circuito. As mudanças do circuito também são registradas. Os totais
 de `/api/servicos` e a lista de `/api/registros` ficam em memória e zeram ao reiniciar; o arquivo
 permanece.
+
+## Registro no Postgres
+
+Com `DATABASE_URL` (ou `--database-url`), cada consulta e cada mudança do circuito também vai
+para a tabela `eventos` do schema `backend` (`BANCO_SCHEMA`), criada sozinha na primeira conexão.
+O histórico sobrevive a reinícios e a redeploys.
+
+```bash
+DATABASE_URL=postgresql://usuario:senha@host:5432/banco uv run python -m backend servir
+```
+
+O banco é um extra, não uma dependência da busca:
+
+- A gravação é feita em segundo plano, em lotes, a partir de uma fila. Uma busca nunca espera pelo banco.
+- Se o Postgres cair, as buscas continuam e a fila guarda os eventos (até 10.000; passando disso
+  descarta os mais antigos e conta em `perdidos`). Ao voltar, tudo é gravado em ordem, sem duplicar.
+- Com o banco fora, `/api/registros` mostra só a memória (`fonte: "memoria"` e um `aviso`) e
+  `/api/saude` informa `banco.ok: false`, `pendentes` e `perdidos`. O backend sobe mesmo sem o banco.
+- Eventos com mais de `RETENCAO_DIAS` (padrão 30) são apagados a cada 6 horas.
+- Os totais de `/api/servicos` continuam valendo desde que o backend subiu (`desde`).
+
+Exemplo de análise do histórico (disponibilidade e tempo por farmácia nas últimas 24 h):
+
+```sql
+SELECT servico,
+       count(*) AS consultas,
+       round(100.0 * count(*) FILTER (WHERE situacao = 'sucesso') / count(*), 1) AS disponibilidade_pct,
+       round(avg(tempo_ms)::numeric, 1) AS tempo_medio_ms
+FROM backend.eventos
+WHERE tipo = 'consulta' AND momento > now() - interval '24 hours'
+GROUP BY servico ORDER BY servico;
+```
 
 ## Demonstração das falhas
 

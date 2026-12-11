@@ -60,18 +60,23 @@ export function Registros({ leitura, ativo }: { leitura: Leitura<RespostaServico
           <input type="checkbox" checked={apenasFalhas} onChange={(e) => setApenasFalhas(e.target.checked)} />{' '}
           Mostrar só falhas e mudanças do circuito
         </label>
-        <small>Os 100 eventos mais recentes, atualizados a cada 2 s. O histórico completo fica em dados/backend/registro.jsonl.</small>
+        <small>Os 100 eventos mais recentes, atualizados a cada 2 s. Com o Postgres configurado o histórico completo fica no banco; sempre há uma cópia em dados/backend/registro.jsonl.</small>
       </div>
       {registros.erro && <p className="erro-campo" role="alert">{registros.erro}</p>}
-      {registros.dados && registros.dados.length === 0 && <p className="vazio">Nenhum evento ainda. Faça uma busca.</p>}
-      {registros.dados && registros.dados.length > 0 && (
+      {registros.dados?.aviso && (
+        <p className="aviso parcial" role="status">
+          {registros.dados.aviso}
+        </p>
+      )}
+      {registros.dados && registros.dados.eventos.length === 0 && <p className="vazio">Nenhum evento ainda. Faça uma busca.</p>}
+      {registros.dados && registros.dados.eventos.length > 0 && (
         <div className="tabela-rolavel">
           <table>
             <thead>
               <tr><th>Hora</th><th>Farmácia</th><th>Situação</th><th>Tempo</th><th>Circuito</th><th>Busca</th></tr>
             </thead>
             <tbody>
-              {registros.dados.map((e, i) => (
+              {registros.dados.eventos.map((e, i) => (
                 <Linha key={`${e.momento}-${e.servico}-${i}`} evento={e} nomes={nomes} />
               ))}
             </tbody>

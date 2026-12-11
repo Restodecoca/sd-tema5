@@ -62,14 +62,24 @@ export async function listarServicos(sinal?: AbortSignal): Promise<RespostaServi
   return resposta.corpo as unknown as RespostaServicos;
 }
 
+export interface Historico {
+  eventos: Evento[];
+  fonte: 'postgres' | 'memoria';
+  aviso: string | null;
+}
+
 export async function listarRegistros(
   apenasFalhas: boolean,
   sinal?: AbortSignal,
-): Promise<Evento[]> {
+): Promise<Historico> {
   const consulta = new URLSearchParams({ limite: '100', apenas_falhas: String(apenasFalhas) });
   const resposta = await pedir(`/api/registros?${consulta}`, { signal: sinal ?? null });
   if (resposta.codigo !== 200 || !Array.isArray(resposta.corpo?.eventos)) throw erroDe(resposta);
-  return resposta.corpo.eventos as Evento[];
+  return {
+    eventos: resposta.corpo.eventos as Evento[],
+    fonte: resposta.corpo.fonte === 'postgres' ? 'postgres' : 'memoria',
+    aviso: typeof resposta.corpo.aviso === 'string' ? resposta.corpo.aviso : null,
+  };
 }
 
 function cabecalhos(token: string): Record<string, string> {

@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from backend.api import criar_app
 from backend.config import Politica, Servico
 from backend.registro import Registro
+from backend.tests.apoio import DestinoFalso
 from pipelines.vtex.api import criar_app as criar_farmacia
 from pipelines.vtex.armazenamento import Armazenamento
 from pipelines.vtex.modelos import ProdutoColetado
@@ -50,7 +51,7 @@ def _farmacia(pasta: Path, nome: str, centavos: int, *, disponivel: bool = True)
 
 
 class _Cenario:
-    def __init__(self, pasta: Path) -> None:
+    def __init__(self, pasta: Path, registro: Registro | None = None) -> None:
         apps = {
             "a": _farmacia(pasta, "a", 2399),
             "b": _farmacia(pasta, "b", 1995),
@@ -62,7 +63,7 @@ class _Cenario:
             criar_app(
                 tuple(Servico(h, f"Loja {h.upper()}", f"http://{h}") for h in apps),
                 Politica(timeout_s=0.2, intervalo_s=0.0),
-                registro=Registro(self.arquivo),
+                registro=registro or Registro(self.arquivo),
                 admin_token="segredo",
                 transporte=self.rede,
             )
@@ -153,3 +154,34 @@ def test_registro_sem_acesso_ao_arquivo_segue_em_memoria(tmp_path: Path) -> None
     registro = Registro(bloqueio / "registro.jsonl")
     registro.circuito("a", "fechado", "aberto", "teste")
     assert registro.eventos()[0]["para"] == "aberto"
+
+
+def test_historico_no_banco_e_a_busca_nao_depende_dele(tmp_path: Path) -> None:
+    destino = DestinoFalso()
+    cenario = _Cenario(tmp_path, Registro(destino=destino, intervalo_s=0.01))
+    with cenario.api:
+        assert cenario.buscar()[1]["status"] == "completo"
+        registros = cenario.api.get("/api/registros").json()
+        assert registros["fonte"] == "postgres"
+        assert {e["servico"] for e in registros["eventos"]} == {"a", "b", "c"}
+        assert cenario.api.get("/api/saude").json()["banco"]["ok"] is True
+
+        destino.caido = True  # o banco cai no meio da operacao
+        codigo, corpo = cenario.buscar()
+        assert (codigo, corpo["status"]) == (200, "completo")
+        saude = cenario.api.get("/api/saude")
+        assert saude.status_code == 200
+        assert saude.json()["banco"]["ok"] is False
+        degradado = cenario.api.get("/api/registros").json()
+        assert degradado["fonte"] == "memoria"
+        assert "indisponivel" in degradado["aviso"]
+
+        destino.caido = False  # ...e volta: o que ficou na fila e gravado
+        assert cenario.api.get("/api/registros").json()["fonte"] == "postgres"
+        assert len(destino.linhas) == 6
+    assert destino.fechado
+
+
+def test_saude_sem_banco_configurado(tmp_path: Path) -> None:
+    corpo = _Cenario(tmp_path).api.get("/api/saude").json()
+    assert corpo == {"status": "sucesso", "banco": {"configurado": False}}

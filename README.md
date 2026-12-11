@@ -159,7 +159,7 @@ experimentos 4 e 8). A bateria completa leva cerca de 1 min 30 s.
 ## Qualidade
 
 ```bash
-uv run pytest -q          # 268 testes (152 do trabalho 1, 83 dos pipelines, 27 do backend, 6 dos experimentos); 7 usam Postgres/Redis
+uv run pytest -q          # 285 testes (152 do trabalho 1, 83 dos pipelines, 44 do backend, 6 dos experimentos); 11 usam Postgres/Redis
                           # e só rodam com TEST_DATABASE_URL / TEST_REDIS_URL (veja a seção Docker)
 uv run mypy src tests pipelines backend experimentos   # strict, sem erros
 uv run pyright            # strict, sem erros

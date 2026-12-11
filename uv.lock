@@ -1953,6 +1953,7 @@ dependencies = [
 backend = [
     { name = "fastapi" },
     { name = "httpx2" },
+    { name = "psycopg", extra = ["binary", "pool"] },
     { name = "uvicorn" },
 ]
 pipelines = [
@@ -1985,6 +1986,7 @@ requires-dist = [
     { name = "fastapi", marker = "extra == 'backend'", specifier = ">=0.115" },
     { name = "fastapi", marker = "extra == 'pipelines'", specifier = ">=0.115" },
     { name = "httpx2", marker = "extra == 'backend'", specifier = ">=2.18.1" },
+    { name = "psycopg", extras = ["binary", "pool"], marker = "extra == 'backend'", specifier = ">=3.2" },
     { name = "psycopg", extras = ["binary", "pool"], marker = "extra == 'pipelines'", specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.10" },
     { name = "redis", marker = "extra == 'pipelines'", specifier = ">=5.0" },

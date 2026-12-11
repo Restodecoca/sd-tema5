@@ -24,6 +24,7 @@ pipelines = [
 backend = [
     "fastapi>=0.115",
     "httpx2>=2.18.1",
+    "psycopg[binary,pool]>=3.2",
     "uvicorn>=0.30",
 ]
 

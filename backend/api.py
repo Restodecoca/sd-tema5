@@ -3,6 +3,7 @@
     GET  /api/busca?nome=dorflex&limite=30   consulta as farmacias em paralelo e consolida
     GET  /api/servicos                       circuito e disponibilidade de cada servico
     GET  /api/registros                      consultas, tentativas e mudancas do circuito
+    GET  /api/saude                          o backend e o estado do registro no banco
     GET  /api/servicos/{id}/falhas           falha simulada configurada no servico
     PUT  /api/servicos/{id}/falhas           ativa ou desativa a falha (repassado ao servico)
     GET  /api/vivo                           o backend esta de pe
@@ -107,16 +108,30 @@ class _Backend:
             "limite_falhas": self._politica.limite_falhas,
             "tempo_aberto_s": self._politica.tempo_aberto_s,
         }
-        return {"status": "sucesso", "politica": politica, "servicos": lista}
+        return {
+            "status": "sucesso",
+            "desde": self._registro.inicio,
+            "politica": politica,
+            "servicos": lista,
+        }
 
-    def registros(
+    async def registros(
         self,
         limite: Annotated[int, Query(ge=1, le=1000)] = 100,
         servico: str | None = None,
         apenas_falhas: bool = False,
     ) -> dict[str, Any]:
-        eventos = self._registro.eventos(limite, servico=servico, apenas_falhas=apenas_falhas)
-        return {"status": "sucesso", "eventos": eventos}
+        eventos, fonte = await self._registro.listar(
+            limite, servico=servico, apenas_falhas=apenas_falhas
+        )
+        corpo: dict[str, Any] = {"status": "sucesso", "fonte": fonte, "eventos": eventos}
+        if fonte == "memoria" and self._registro.tem_banco:
+            corpo["aviso"] = "banco indisponivel: so ha eventos desde que o backend subiu"
+        return corpo
+
+    async def saude(self) -> dict[str, Any]:
+        """O backend responde mesmo com o banco fora; o estado do banco vai no corpo."""
+        return {"status": "sucesso", "banco": await self._registro.situacao_do_banco()}
 
     def exigir_admin(
         self, request: Request, x_admin_token: Annotated[str | None, Header()] = None
@@ -204,8 +219,12 @@ def criar_app(
 
     @asynccontextmanager
     async def ciclo_de_vida(_app: FastAPI) -> AsyncGenerator[None]:
-        async with http:
-            yield
+        await registro.iniciar()
+        try:
+            async with http:
+                yield
+        finally:
+            await registro.parar()
 
     app = FastAPI(title="Comparador de precos de farmacias", version="2.0", lifespan=ciclo_de_vida)
     admin = [Depends(backend.exigir_admin)]
@@ -215,6 +234,7 @@ def criar_app(
     caminho = "/api/servicos/{identificador}/falhas"
     app.add_api_route(caminho, backend.ver_falhas, methods=["GET"], dependencies=admin)
     app.add_api_route(caminho, backend.configurar_falhas, methods=["PUT"], dependencies=admin)
+    app.add_api_route("/api/saude", backend.saude, methods=["GET"])
     app.add_api_route("/api/vivo", backend.vivo, methods=["GET"])
 
     def erro_http(_request: Request, exc: Exception) -> JSONResponse:

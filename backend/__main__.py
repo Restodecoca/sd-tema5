@@ -44,6 +44,18 @@ def _argumentos(argumentos: list[str] | None) -> argparse.Namespace:
         "--tempo-aberto-s", type=float, default=env("TEMPO_ABERTO_S", padrao.tempo_aberto_s)
     )
     servir.add_argument("--registro", default=env("REGISTRO", "dados/backend/registro.jsonl"))
+    servir.add_argument(
+        "--database-url",
+        default=env("DATABASE_URL"),
+        help="postgresql://... grava o registro de falhas no banco (padrao: env DATABASE_URL)",
+    )
+    servir.add_argument("--schema-banco", default=env("BANCO_SCHEMA", "backend"))
+    servir.add_argument(
+        "--retencao-dias",
+        type=int,
+        default=env("RETENCAO_DIAS", 30),
+        help="apaga do banco eventos mais antigos que isto",
+    )
     servir.add_argument("--admin-token", default=env("ADMIN_TOKEN"))
 
     vivo = comandos.add_parser("vivo", help="sai com 0 se o backend responde (healthcheck)")
@@ -77,7 +89,20 @@ def main(argumentos: list[str] | None = None) -> int:
     except ValueError as exc:
         print(f"configuracao invalida: {exc}")
         return 2
-    registro = Registro(Path(args.registro) if args.registro else None)
+    destino = None
+    if args.database_url:
+        from backend.banco import RegistroPostgres
+
+        try:
+            destino = RegistroPostgres(args.database_url, args.schema_banco)
+        except ValueError as exc:
+            print(f"configuracao invalida: {exc}")
+            return 2
+    registro = Registro(
+        Path(args.registro) if args.registro else None,
+        destino=destino,
+        retencao_dias=args.retencao_dias,
+    )
     app = criar_app(servicos, politica, registro=registro, admin_token=args.admin_token)
     uvicorn.run(app, host=args.host, port=args.porta)
     return 0

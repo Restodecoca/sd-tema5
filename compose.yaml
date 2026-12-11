@@ -113,6 +113,9 @@ services:
       LIMITE_FALHAS: ${LIMITE_FALHAS:-5}
       TEMPO_ABERTO_S: ${TEMPO_ABERTO_S:-15}
       REGISTRO: /data/registro.jsonl
+      # Historico de falhas no Postgres (schema "backend"). Sem depends_on de proposito: se o
+      # banco estiver fora, o backend sobe e busca do mesmo jeito (ver backend/README.md).
+      DATABASE_URL: postgresql://${POSTGRES_USER:-pipelines}:${POSTGRES_PASSWORD:-pipelines}@postgres:5432/${POSTGRES_DB:-pipelines}
     volumes: ["backend_dados:/data"]
     ports: ["127.0.0.1:8000:8000"]
     healthcheck:
