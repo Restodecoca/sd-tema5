@@ -62,3 +62,22 @@ def test_preco_para_centavos(valor: object, esperado: int | None) -> None:
 )
 def test_url_permitida(url: str, esperado: bool) -> None:
     assert url_permitida(url, SITE) is esperado
+
+
+def test_ean_vem_do_estado_da_pagina_e_do_proprio_item() -> None:
+    estado = (
+        r'<script>{\"itemId\":\"999\",\"name\":\"Outro\",\"ean\":\"7896512909794\"},'
+        r'{\"itemId\":\"7536\",\"name\":\"Anador\",\"ean\":\"7891058021740\"}</script>'
+    )
+    produto = extrair_produto(pagina_produto() + estado, f"{BASE}/anador/p")
+    assert produto.gtin == "7891058021740"
+
+
+def test_codigo_interno_nao_vira_gtin() -> None:
+    assert extrair_produto(pagina_produto(), f"{BASE}/anador/p").gtin is None
+
+
+def test_ean_usa_o_sku_quando_o_mpn_e_outro_id() -> None:
+    estado = r'<script>{\"itemId\":\"60931\",\"name\":\"Neosaldina\",\"ean\":\"7896094999572\"}</script>'
+    pagina = pagina_produto(sku="00060931").replace('"sku":', '"mpn": "123", "sku":')
+    assert extrair_produto(pagina + estado, f"{BASE}/n/p").gtin == "7896094999572"

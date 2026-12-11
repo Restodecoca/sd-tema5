@@ -159,7 +159,7 @@ experimentos 4 e 8). A bateria completa leva cerca de 1 min 30 s.
 ## Qualidade
 
 ```bash
-uv run pytest -q          # 217 testes (152 do trabalho + 65 dos pipelines); 5 usam Postgres/Redis
+uv run pytest -q          # 227 testes (152 do trabalho + 75 dos pipelines); 6 usam Postgres/Redis
                           # e só rodam com TEST_DATABASE_URL / TEST_REDIS_URL (veja a seção Docker)
 uv run mypy src tests pipelines   # strict, sem erros
 uv run pyright            # strict, sem erros
@@ -231,6 +231,20 @@ uv run python -m pipelines.paguemenos consultar --sku 00007536
 
 Troque `paguemenos` por `extrafarma`, `drogariaspacheco` ou `venancio` para as outras farmácias.
 
+### Produtos comparáveis
+
+Cada loja ordena o sitemap de um jeito: coletando "os primeiros 50", as farmácias ficam com
+produtos diferentes. Por isso há uma lista comum em [`pipelines/termos.txt`](pipelines/termos.txt):
+
+```bash
+uv run python -m pipelines.venancio coletar --termos-arquivo pipelines/termos.txt
+```
+
+Com termos, todos os shards do sitemap são lidos e só são coletadas as páginas cujo endereço
+tem todas as palavras de algum termo. O mesmo produto é reconhecido entre lojas pelo **código
+de barras (EAN)**, aceito apenas se o dígito verificador conferir (códigos internos são
+descartados). O `compose.yaml` já usa essa lista.
+
 - **Histórico de preços:** uma linha só é gravada quando o preço ou a disponibilidade mudam.
 - **Boa conduta:** só lê sitemaps e páginas de produto, respeita o `robots.txt`, usa
   User-Agent identificado, 1 requisição por segundo e recuo exponencial. Resposta **403** ou
@@ -284,7 +298,7 @@ docker compose logs -f pipeline-drogariaspacheco
 ```
 
 Variáveis (`.env`): `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `LIMITE` (produtos por
-ciclo, padrão 200), `CICLO_MIN` (minutos entre ciclos, padrão 360) e `CACHE_TTL_S` (padrão 300).
+ciclo, padrão 500), `CICLO_MIN` (minutos entre ciclos, padrão 360) e `CACHE_TTL_S` (padrão 300).
 Para um teste curto: `LIMITE=5 docker compose up -d`.
 
 **Como o armazenamento funciona**

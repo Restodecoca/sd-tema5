@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -74,6 +75,13 @@ class Armazenamento:
         """Atualiza o catalogo e grava o preco so se mudou. Devolve se houve novo preco."""
         quando = quando or agora()
         with closing(self._conectar()) as conexao, conexao:
+            # A URL identifica o produto ja cadastrado: ha lojas que alternam o formato do sku
+            # da mesma pagina ("43039" e "00043039").
+            anterior = conexao.execute(
+                "SELECT sku FROM produtos WHERE url = ?", (produto.url,)
+            ).fetchone()
+            if anterior is not None:
+                produto = replace(produto, sku=anterior["sku"])
             conexao.execute(
                 """
                 INSERT INTO produtos (sku, nome, marca, gtin, url, imagem, descricao,

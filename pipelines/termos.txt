@@ -1,0 +1,11 @@
+# Produtos que as quatro farmacias coletam, para haver o que comparar.
+# Um termo por linha; todas as palavras precisam aparecer no endereco do produto.
+dipirona 500mg
+paracetamol 750mg
+ibuprofeno 400mg
+omeprazol 20mg
+loratadina 10mg
+losartana 50mg
+soro fisiologico
+dorflex
+neosaldina

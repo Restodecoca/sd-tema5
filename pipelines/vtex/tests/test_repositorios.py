@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import uuid
 from collections.abc import Generator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -66,6 +67,14 @@ def test_historico_so_quando_muda(repo: Repositorio) -> None:
         (800, False),
     ]
     assert isinstance(historico[0]["coletado_em"], str)
+
+
+def test_sku_que_muda_de_formato_na_mesma_url_e_o_mesmo_produto(repo: Repositorio) -> None:
+    produto = _produto("43039", "Dorflex", 1000)
+    repo.salvar_produto(produto)
+    assert repo.salvar_produto(replace(produto, sku="00043039")) is False
+    assert repo.contagens()["produtos"] == 1
+    assert repo.historico("43039")
 
 
 def test_buscar_ordena_por_preco_e_ignora_caixa(repo: Repositorio) -> None:

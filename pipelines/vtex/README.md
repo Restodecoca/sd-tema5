@@ -8,7 +8,9 @@ porta padrão); todo o resto vem daqui.
 | --- | --- |
 | `coleta.py` | `SiteVtex`, `HttpFetcher` (taxa limitada, robots.txt, retentativas) e `url_permitida` |
 | `sitemap.py` | `sitemap.xml` → shards `product-N.xml` → URLs `/<slug>/p` |
-| `extracao.py` | extrator padrão: JSON-LD `schema.org/Product` → `ProdutoColetado` (preço em centavos) |
+| `termos.py`, `normalizacao.py` | coleta dirigida: filtra as URLs pelos nomes de `../termos.txt` |
+| `gtin.py` | valida o código de barras usado para casar produtos entre lojas |
+| `extracao.py` | extrator padrão: JSON-LD `schema.org/Product` → `ProdutoColetado` (preço em centavos; EAN do estado da página, quando houver) |
 | `repositorio.py` | contrato `Repositorio` (o que o pipeline e o servidor exigem do banco) |
 | `armazenamento.py` | implementação SQLite (padrão local): `produtos`, `precos` (histórico), `erros`, `ciclos` |
 | `postgres.py` | implementação PostgreSQL com pool de conexões; um *schema* por loja |

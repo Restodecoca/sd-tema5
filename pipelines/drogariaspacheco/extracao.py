@@ -16,6 +16,7 @@ import re
 from typing import Any, cast
 
 from pipelines.vtex.coleta import ErroColeta
+from pipelines.vtex.gtin import gtin_valido
 from pipelines.vtex.modelos import ProdutoColetado
 
 _SKU_JSON = "var skuJson_0 = "
@@ -81,7 +82,7 @@ def extrair_produto(pagina: str, url: str) -> ProdutoColetado:
     preco, sku = min(validas, key=lambda par: par[0]) if validas else (None, {})
 
     eans: Any = _json_do_trecho(_EANS, pagina)
-    gtin = _texto(eans[0]) if isinstance(eans, list) and eans else None
+    gtin = gtin_valido(_texto(eans[0])) if isinstance(eans, list) and eans else None
     marca: Any = _json_do_trecho(_MARCA, pagina)
     descricao = _DESCRICAO.search(pagina)
     return ProdutoColetado(

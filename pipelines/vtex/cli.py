@@ -21,6 +21,7 @@ from pipelines.vtex.modelos import ResumoCiclo
 from pipelines.vtex.pipeline import Extrator, executar_ciclo
 from pipelines.vtex.repositorio import Repositorio, fechando
 from pipelines.vtex.servidor import Agendador, ServidorPipeline
+from pipelines.vtex.termos import filtro_por_termos, ler_termos
 
 
 def _parser(site: SiteVtex) -> argparse.ArgumentParser:
@@ -42,8 +43,14 @@ def _parser(site: SiteVtex) -> argparse.ArgumentParser:
             help="redis://... (liga o cache; padrao: env REDIS_URL)",
         )
         p.add_argument("--cache-ttl-s", type=int, default=300, help="validade do cache Redis")
-        p.add_argument("--shards", type=int, default=1, help="shards de sitemap a ler (padrao 1)")
-        p.add_argument("--limite", type=int, default=50, help="maximo de produtos por ciclo")
+        p.add_argument(
+            "--shards", type=int, help="shards de sitemap a ler (padrao: 1; todos com termos)"
+        )
+        p.add_argument(
+            "--limite", type=int, help="maximo de produtos por ciclo (padrao: 50; sem teto com termos)"
+        )
+        p.add_argument("--termos", nargs="+", default=[], help="coleta so produtos com estes nomes")
+        p.add_argument("--termos-arquivo", type=Path, help="arquivo com um termo por linha")
         p.add_argument("--ttl-horas", type=float, default=24.0, help="nao recoleta antes disso")
         p.add_argument("--intervalo-s", type=float, default=1.0, help="espaco entre requisicoes")
         p.add_argument("--workers", type=int, default=4)
@@ -80,12 +87,22 @@ def _ciclo(
     site: SiteVtex, extrator: Extrator, banco: Repositorio, args: argparse.Namespace
 ) -> ResumoCiclo:
     fetcher = HttpFetcher(site, intervalo_s=args.intervalo_s)
+    termos: list[str] = list(args.termos)
+    if args.termos_arquivo is not None:
+        termos += ler_termos(args.termos_arquivo)
+    filtro = filtro_por_termos(termos)
+    shards: int | None = args.shards
+    limite: int | None = args.limite
+    if filtro is None:
+        shards = 1 if shards is None else shards
+        limite = 50 if limite is None else limite
     return executar_ciclo(
         fetcher,
         banco,
         site,
-        shards=args.shards,
-        limite=args.limite,
+        shards=shards,
+        limite=limite,
+        filtro=filtro,
         ttl_horas=args.ttl_horas,
         workers=args.workers,
         extrator=extrator,

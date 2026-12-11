@@ -51,7 +51,7 @@ services:
   pipeline-paguemenos:
     <<: *pipeline
     container_name: pipeline-paguemenos
-    command: ["python", "-m", "pipelines.paguemenos", "servir", "--host", "0.0.0.0", "--porta", "9200", "--limite", "${LIMITE:-200}", "--ciclo-min", "${CICLO_MIN:-360}", "--cache-ttl-s", "${CACHE_TTL_S:-300}"]
+    command: ["python", "-m", "pipelines.paguemenos", "servir", "--host", "0.0.0.0", "--porta", "9200", "--termos-arquivo", "pipelines/termos.txt", "--limite", "${LIMITE:-500}", "--ciclo-min", "${CICLO_MIN:-360}", "--cache-ttl-s", "${CACHE_TTL_S:-300}"]
     ports: ["127.0.0.1:9200:9200"]
     healthcheck:
       test: ["CMD", "python", "-m", "pipelines.paguemenos", "consultar", "--porta", "9200"]
@@ -63,7 +63,7 @@ services:
   pipeline-extrafarma:
     <<: *pipeline
     container_name: pipeline-extrafarma
-    command: ["python", "-m", "pipelines.extrafarma", "servir", "--host", "0.0.0.0", "--porta", "9201", "--limite", "${LIMITE:-200}", "--ciclo-min", "${CICLO_MIN:-360}", "--cache-ttl-s", "${CACHE_TTL_S:-300}"]
+    command: ["python", "-m", "pipelines.extrafarma", "servir", "--host", "0.0.0.0", "--porta", "9201", "--termos-arquivo", "pipelines/termos.txt", "--limite", "${LIMITE:-500}", "--ciclo-min", "${CICLO_MIN:-360}", "--cache-ttl-s", "${CACHE_TTL_S:-300}"]
     ports: ["127.0.0.1:9201:9201"]
     healthcheck:
       test: ["CMD", "python", "-m", "pipelines.extrafarma", "consultar", "--porta", "9201"]
@@ -75,7 +75,7 @@ services:
   pipeline-drogariaspacheco:
     <<: *pipeline
     container_name: pipeline-drogariaspacheco
-    command: ["python", "-m", "pipelines.drogariaspacheco", "servir", "--host", "0.0.0.0", "--porta", "9202", "--limite", "${LIMITE:-200}", "--ciclo-min", "${CICLO_MIN:-360}", "--cache-ttl-s", "${CACHE_TTL_S:-300}"]
+    command: ["python", "-m", "pipelines.drogariaspacheco", "servir", "--host", "0.0.0.0", "--porta", "9202", "--termos-arquivo", "pipelines/termos.txt", "--limite", "${LIMITE:-500}", "--ciclo-min", "${CICLO_MIN:-360}", "--cache-ttl-s", "${CACHE_TTL_S:-300}"]
     ports: ["127.0.0.1:9202:9202"]
     healthcheck:
       test: ["CMD", "python", "-m", "pipelines.drogariaspacheco", "consultar", "--porta", "9202"]
@@ -87,7 +87,7 @@ services:
   pipeline-venancio:
     <<: *pipeline
     container_name: pipeline-venancio
-    command: ["python", "-m", "pipelines.venancio", "servir", "--host", "0.0.0.0", "--porta", "9203", "--limite", "${LIMITE:-200}", "--ciclo-min", "${CICLO_MIN:-360}", "--cache-ttl-s", "${CACHE_TTL_S:-300}"]
+    command: ["python", "-m", "pipelines.venancio", "servir", "--host", "0.0.0.0", "--porta", "9203", "--termos-arquivo", "pipelines/termos.txt", "--limite", "${LIMITE:-500}", "--ciclo-min", "${CICLO_MIN:-360}", "--cache-ttl-s", "${CACHE_TTL_S:-300}"]
     ports: ["127.0.0.1:9203:9203"]
     healthcheck:
       test: ["CMD", "python", "-m", "pipelines.venancio", "consultar", "--porta", "9203"]

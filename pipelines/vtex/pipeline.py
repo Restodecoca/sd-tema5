@@ -15,6 +15,7 @@ from pipelines.vtex.extracao import extrair_produto
 from pipelines.vtex.modelos import ProdutoColetado, ResumoCiclo
 from pipelines.vtex.repositorio import Repositorio
 from pipelines.vtex.sitemap import descobrir
+from pipelines.vtex.termos import Filtro
 
 logger = logging.getLogger(__name__)
 
@@ -27,11 +28,12 @@ def executar_ciclo(
     banco: Repositorio,
     site: SiteVtex,
     *,
-    shards: int = 1,
+    shards: int | None = 1,
     limite: int | None = None,
     ttl_horas: float = 24.0,
     workers: int = 4,
     extrator: Extrator = extrair_produto,
+    filtro: Filtro | None = None,
 ) -> ResumoCiclo:
     """Roda um ciclo completo e devolve os contadores.
 
@@ -42,7 +44,7 @@ def executar_ciclo(
     inicio = agora()
     resumo = ResumoCiclo()
     try:
-        urls = descobrir(fetcher, site, shards=shards, limite=limite)
+        urls = descobrir(fetcher, site, shards=shards, limite=limite, filtro=filtro)
     except AcessoBloqueado as exc:
         resumo.abortado = str(exc)
         _fechar(banco, inicio, resumo)

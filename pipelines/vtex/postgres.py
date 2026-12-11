@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from typing import Any
 
 from psycopg import sql
@@ -87,6 +88,13 @@ class ArmazenamentoPostgres:
         """Atualiza o catalogo e grava o preco so se mudou. Devolve se houve novo preco."""
         quando = quando or agora()
         with self._pool.connection() as conexao:
+            # A URL identifica o produto ja cadastrado: ha lojas que alternam o formato do sku
+            # da mesma pagina ("43039" e "00043039").
+            anterior = conexao.execute(
+                "SELECT sku FROM produtos WHERE url = %s", (produto.url,)
+            ).fetchone()
+            if anterior is not None:
+                produto = replace(produto, sku=anterior["sku"])
             conexao.execute(
                 """
                 INSERT INTO produtos (sku, nome, marca, gtin, url, imagem, descricao,

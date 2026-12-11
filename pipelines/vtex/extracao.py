@@ -8,6 +8,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any, cast
 
 from pipelines.vtex.coleta import ErroColeta
+from pipelines.vtex.gtin import gtin_valido
 from pipelines.vtex.modelos import ProdutoColetado
 
 _JSON_LD = re.compile(
@@ -82,6 +83,16 @@ def _ofertas(produto: dict[str, Any]) -> list[dict[str, Any]]:
     return []
 
 
+def _ean_da_pagina(html: str, item: str) -> str | None:
+    """EAN que o estado da pagina VTEX IO associa ao item (nao a outros produtos nela)."""
+    texto = html.replace('\\"', '"')
+    padrao = rf'"(?:itemId|skuId)":"{re.escape(item)}"[^{{}}]*?"ean":"(\d+)"'
+    for casado in re.finditer(padrao, texto):
+        if ean := gtin_valido(casado.group(1)):
+            return ean
+    return None
+
+
 def extrair_produto(html: str, url: str) -> ProdutoColetado:
     """Extrai o produto da pagina; levanta ``ErroColeta`` se nao houver dados utilizaveis."""
     produtos = [o for bloco in _blocos_json_ld(html) for o in _achatar(bloco) if _eh_produto(o)]
@@ -105,12 +116,19 @@ def extrair_produto(html: str, url: str) -> ProdutoColetado:
     if isinstance(imagem, list):
         lista: list[Any] = imagem  # pyright: ignore[reportUnknownVariableType]
         imagem = lista[0] if lista else None
+    # O itemId do VTEX e o sku sem zeros a esquerda; ``mpn`` e o id do produto, que nem
+    # sempre coincide, por isso fica como segunda opcao.
+    itens = (sku.lstrip("0"), _texto(produto.get("mpn")))
+    ean = next((e for item in itens if item and (e := _ean_da_pagina(html, item))), None)
+    gtin = ean or gtin_valido(
+        _texto(produto.get("gtin")) or _texto(produto.get("gtin13"))
+    )
     return ProdutoColetado(
         sku=sku,
         nome=nome,
         url=url,
         marca=_nome_de(produto.get("brand")),
-        gtin=_texto(produto.get("gtin")) or _texto(produto.get("gtin13")),
+        gtin=gtin,
         imagem=_texto(imagem),
         descricao=_texto(produto.get("description")),
         preco_centavos=preco,
