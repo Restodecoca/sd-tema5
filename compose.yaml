@@ -1,5 +1,5 @@
 # Pipelines em containers separados + Postgres (dados) + Redis (cache).
-#   docker compose up -d --build                      # postgres, redis e os 4 pipelines
+#   docker compose up -d --build                      # postgres, redis, os 4 pipelines e o backend
 #   docker compose --profile trabalho up -d --build   # + agregador e 4 farmacias simuladas
 name: sd-tema5
 
@@ -97,6 +97,32 @@ services:
       start_period: 20s
       retries: 3
 
+  # Sem depends_on: o backend deve subir e responder mesmo com farmacias fora do ar.
+  # Em maquinas separadas, aponte SERVICOS para os enderecos delas (no .env).
+  backend:
+    build: .
+    image: sd-tema5:latest
+    restart: unless-stopped
+    command: ["python", "-m", "backend", "servir", "--host", "0.0.0.0", "--porta", "8000"]
+    environment:
+      SERVICOS: ${SERVICOS:-paguemenos=http://pipeline-paguemenos:9200,extrafarma=http://pipeline-extrafarma:9201,drogariaspacheco=http://pipeline-drogariaspacheco:9202,venancio=http://pipeline-venancio:9203}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-demo-local}
+      TIMEOUT_S: ${TIMEOUT_S:-2}
+      TENTATIVAS: ${TENTATIVAS:-3}
+      INTERVALO_RETRY_S: ${INTERVALO_RETRY_S:-0.2}
+      LIMITE_FALHAS: ${LIMITE_FALHAS:-5}
+      TEMPO_ABERTO_S: ${TEMPO_ABERTO_S:-15}
+      REGISTRO: /data/registro.jsonl
+    volumes: ["backend_dados:/data"]
+    ports: ["127.0.0.1:8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "backend", "vivo", "--porta", "8000"]
+      interval: 30s
+      timeout: 10s
+      start_period: 10s
+      retries: 3
+    networks: [rede]
+
   # ---- Trabalho original (dados simulados, um SQLite por farmacia) -------------------
   farmacia-a: &farmacia
     profiles: [trabalho]
@@ -151,3 +177,4 @@ networks:
 volumes:
   postgres_dados:
   trabalho_dados:
+  backend_dados:

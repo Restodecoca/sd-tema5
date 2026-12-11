@@ -1950,6 +1950,11 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+backend = [
+    { name = "fastapi" },
+    { name = "httpx2" },
+    { name = "uvicorn" },
+]
 pipelines = [
     { name = "fastapi" },
     { name = "psycopg", extra = ["binary", "pool"] },
@@ -1977,14 +1982,17 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "fastapi", marker = "extra == 'backend'", specifier = ">=0.115" },
     { name = "fastapi", marker = "extra == 'pipelines'", specifier = ">=0.115" },
+    { name = "httpx2", marker = "extra == 'backend'", specifier = ">=2.18.1" },
     { name = "psycopg", extras = ["binary", "pool"], marker = "extra == 'pipelines'", specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.10" },
     { name = "redis", marker = "extra == 'pipelines'", specifier = ">=5.0" },
     { name = "streamlit", marker = "extra == 'web'", specifier = ">=1.60" },
+    { name = "uvicorn", marker = "extra == 'backend'", specifier = ">=0.30" },
     { name = "uvicorn", marker = "extra == 'pipelines'", specifier = ">=0.30" },
 ]
-provides-extras = ["web", "pipelines"]
+provides-extras = ["web", "pipelines", "backend"]
 
 [package.metadata.requires-dev]
 dev = [

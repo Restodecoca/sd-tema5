@@ -13,12 +13,13 @@ WORKDIR /app
 
 # Camada de dependencias (so invalida quando pyproject/uv.lock mudam).
 COPY pyproject.toml uv.lock README.md ./
-RUN uv sync --frozen --no-dev --extra pipelines --no-install-project
+RUN uv sync --frozen --no-dev --extra pipelines --extra backend --no-install-project
 
 # Codigo.
 COPY src ./src
 COPY pipelines ./pipelines
-RUN uv sync --frozen --no-dev --extra pipelines
+COPY backend ./backend
+RUN uv sync --frozen --no-dev --extra pipelines --extra backend
 
 # Usuario sem privilegios; /data guarda os SQLite do trabalho original.
 RUN useradd --create-home --uid 1000 app && mkdir /data && chown app /data
