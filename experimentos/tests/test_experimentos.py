@@ -28,7 +28,13 @@ def test_dados_sinteticos_sao_reprodutiveis(tmp_path: Path) -> None:
     termos = termos_dos_experimentos()
     a = gerar_sinteticos(tmp_path / "a", termos)["venancio"]
     b = gerar_sinteticos(tmp_path / "b", termos)["venancio"]
-    assert Armazenamento(a).buscar(termos[0], 200) == Armazenamento(b).buscar(termos[0], 200)
+
+    # A hora da geracao (coletado_em) muda; o resto dos dados tem de ser identico.
+    def conteudo(caminho: Path) -> list[dict[str, object]]:
+        itens = Armazenamento(caminho).buscar(termos[0], 200)
+        return [{k: v for k, v in item.items() if k != "coletado_em"} for item in itens]
+
+    assert conteudo(a) == conteudo(b)
 
 
 def test_resumir() -> None:
