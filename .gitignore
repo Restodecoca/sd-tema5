@@ -18,6 +18,9 @@ wheels/
 dados/
 resultados/logs/
 resultados/tmp/
+resultados/trabalho2/logs/
+resultados/trabalho2/tmp/
+resultados/trabalho2/rapido/
 
 # Metadados do Windows
 *:Zone.Identifier

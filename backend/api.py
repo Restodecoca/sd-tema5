@@ -189,7 +189,13 @@ def criar_app(
     politica = politica or Politica()
     registro = registro or Registro()
     # trust_env=False: um proxy do sistema nao deve se meter entre o backend e os servicos.
-    http = httpx2.AsyncClient(transport=transporte, trust_env=False, timeout=politica.timeout_s)
+    # O limite padrao do cliente (100 conexoes no total) faz buscas simultaneas esperarem numa fila
+    # que conta dentro do timeout: o backend passaria a culpar servicos saudaveis. Com o limite
+    # acima da carga esperada, o timeout mede so a espera pelo servico.
+    limites = httpx2.Limits(max_connections=1000, max_keepalive_connections=100)
+    http = httpx2.AsyncClient(
+        transport=transporte, trust_env=False, timeout=politica.timeout_s, limits=limites
+    )
     clientes = [
         ClienteServico(s, politica, http, registro, relogio=relogio, dormir=dormir)
         for s in servicos

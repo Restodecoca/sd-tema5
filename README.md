@@ -159,9 +159,9 @@ experimentos 4 e 8). A bateria completa leva cerca de 1 min 30 s.
 ## Qualidade
 
 ```bash
-uv run pytest -q          # 262 testes (152 do trabalho 1, 83 dos pipelines, 27 do backend); 7 usam Postgres/Redis
+uv run pytest -q          # 268 testes (152 do trabalho 1, 83 dos pipelines, 27 do backend, 6 dos experimentos); 7 usam Postgres/Redis
                           # e só rodam com TEST_DATABASE_URL / TEST_REDIS_URL (veja a seção Docker)
-uv run mypy src tests pipelines backend   # strict, sem erros
+uv run mypy src tests pipelines backend experimentos   # strict, sem erros
 uv run pyright            # strict, sem erros
 uv run ruff check .       # lint/docstrings, sem erros
 ```
@@ -323,6 +323,16 @@ painel de circuitos e falhas, e registros ao vivo.
 
 ```bash
 cd frontend && npm install && npm run dev    # http://127.0.0.1:5173 (backend em :8000)
+```
+
+## Experimentos (Trabalho 2)
+
+Os seis experimentos obrigatórios rodam com um comando e geram tabelas e gráficos em
+`resultados/trabalho2/` (detalhes em [experimentos/README.md](experimentos/README.md)):
+
+```bash
+uv run python -m experimentos executar --rapido   # confere o roteiro (~1 min)
+uv run python -m experimentos executar            # perfil completo (~15 min)
 ```
 
 ## Docker: pipelines em servidores separados, Postgres e Redis

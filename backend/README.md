@@ -90,6 +90,8 @@ rede entre máquinas sem prender o usuário. As farmácias são consultadas em p
 lenta não atrasa a consulta às outras, mas a resposta espera a mais lenta: no pior caso
 3 × 2 s + 0,6 s = 6,6 s.
 
+O cliente HTTP do backend aceita até 1.000 conexões simultâneas. Com o limite padrão da biblioteca (100), buscas simultâneas esperavam numa fila que contava dentro do timeout, e o backend culpava serviços saudáveis (achado do experimento 5).
+
 **Retry.** Só para falhas que podem passar sozinhas:
 
 | Situação | Nova tentativa | Conta para o circuito |
