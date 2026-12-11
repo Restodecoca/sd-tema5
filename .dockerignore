@@ -11,6 +11,7 @@ docs
 data
 scripts
 web
+frontend
 tests
 **/tests
 *.pdf

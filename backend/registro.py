@@ -62,12 +62,17 @@ class Registro:
         capacidade: int = 1000,
         relogio: Callable[[], str] = agora,
     ) -> None:
-        self._arquivo = arquivo
         self._relogio = relogio
         self._eventos: deque[dict[str, Any]] = deque(maxlen=capacidade)
         self._estatisticas: dict[str, Estatistica] = {}
+        # Sem poder gravar, o backend segue so com o registro em memoria: o arquivo e um extra.
+        self._arquivo = arquivo
         if arquivo is not None:
-            arquivo.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                arquivo.parent.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                logger.exception("sem acesso a %s; o registro ficara so em memoria", arquivo.parent)
+                self._arquivo = None
 
     def consulta(
         self,

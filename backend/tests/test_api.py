@@ -145,3 +145,11 @@ def test_administracao_exige_token(tmp_path: Path) -> None:
 def test_parametros_invalidos(tmp_path: Path) -> None:
     resposta = _Cenario(tmp_path).api.get("/api/busca")
     assert (resposta.status_code, resposta.json()["status"]) == (422, "erro")
+
+
+def test_registro_sem_acesso_ao_arquivo_segue_em_memoria(tmp_path: Path) -> None:
+    bloqueio = tmp_path / "arquivo"
+    bloqueio.write_text("nao e uma pasta")
+    registro = Registro(bloqueio / "registro.jsonl")
+    registro.circuito("a", "fechado", "aberto", "teste")
+    assert registro.eventos()[0]["para"] == "aberto"

@@ -1,5 +1,5 @@
 # Pipelines em containers separados + Postgres (dados) + Redis (cache).
-#   docker compose up -d --build                      # postgres, redis, os 4 pipelines e o backend
+#   docker compose up -d --build                      # postgres, redis, pipelines, backend e frontend (http://127.0.0.1:8080)
 #   docker compose --profile trabalho up -d --build   # + agregador e 4 farmacias simuladas
 name: sd-tema5
 
@@ -121,6 +121,15 @@ services:
       timeout: 10s
       start_period: 10s
       retries: 3
+    networks: [rede]
+
+  frontend:
+    build: ./frontend
+    image: sd-tema5-frontend:latest
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: ${BACKEND_URL:-http://backend:8000}
+    ports: ["127.0.0.1:8080:80"]
     networks: [rede]
 
   # ---- Trabalho original (dados simulados, um SQLite por farmacia) -------------------

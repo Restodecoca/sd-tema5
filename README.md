@@ -159,7 +159,7 @@ experimentos 4 e 8). A bateria completa leva cerca de 1 min 30 s.
 ## Qualidade
 
 ```bash
-uv run pytest -q          # 261 testes (152 do trabalho 1, 83 dos pipelines, 26 do backend); 7 usam Postgres/Redis
+uv run pytest -q          # 262 testes (152 do trabalho 1, 83 dos pipelines, 27 do backend); 7 usam Postgres/Redis
                           # e só rodam com TEST_DATABASE_URL / TEST_REDIS_URL (veja a seção Docker)
 uv run mypy src tests pipelines backend   # strict, sem erros
 uv run pyright            # strict, sem erros
@@ -314,6 +314,15 @@ registro de falhas). Endpoints, formatos e mecanismos em [backend/README.md](bac
 uv run python -m pipelines.venancio servir --sem-coleta   # um terminal para cada farmácia (9200-9203)
 uv run python -m backend servir                           # porta 8000
 curl 'http://127.0.0.1:8000/api/busca?nome=dorflex%2036'
+```
+
+## Frontend Web (Trabalho 2)
+
+Interface em React (pasta [frontend/](frontend/README.md)): busca com aviso de resultado parcial,
+painel de circuitos e falhas, e registros ao vivo.
+
+```bash
+cd frontend && npm install && npm run dev    # http://127.0.0.1:5173 (backend em :8000)
 ```
 
 ## Docker: pipelines em servidores separados, Postgres e Redis
