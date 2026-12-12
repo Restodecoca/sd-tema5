@@ -1,0 +1,113 @@
+# Maquina 1 (VPS): frontend, backend, Pague Menos e Extrafarma, com banco e cache proprios.
+# Deploy pelo Dokploy. Nenhuma porta e publicada: no painel, aba Domains, aponte o subdominio
+# para o servico sd-frontend, porta 80.
+#
+# Variaveis obrigatorias (aba Environment):
+#   POSTGRES_PASSWORD      so letras e numeros (vai dentro de uma URL): openssl rand -hex 24
+#   ADMIN_TOKEN            o MESMO das duas maquinas: openssl rand -hex 24
+#   URL_DROGARIASPACHECO   ex.: https://pacheco.seudominio.com
+#   URL_VENANCIO           ex.: https://venancio.seudominio.com
+#
+# Os nomes com prefixo evitam colisao na rede dokploy-network, compartilhada com outros projetos.
+name: sd-tema5-hostinger
+
+x-pipeline: &pipeline
+  build: .
+  image: sd-tema5:latest
+  restart: unless-stopped
+  depends_on:
+    sd-postgres: { condition: service_healthy }
+    sd-redis: { condition: service_healthy }
+  environment:
+    DATABASE_URL: postgresql://pipelines:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}@sd-postgres:5432/pipelines
+    REDIS_URL: redis://sd-redis:6379/0
+    ADMIN_TOKEN: ${ADMIN_TOKEN:?defina ADMIN_TOKEN}
+  networks: [rede]
+
+services:
+  sd-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pipelines
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+      POSTGRES_DB: pipelines
+    volumes:
+      - postgres_dados:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pipelines -d pipelines"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [rede]
+
+  sd-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [rede]
+
+  pipeline-paguemenos:
+    <<: *pipeline
+    command: ["python", "-m", "pipelines.paguemenos", "servir", "--host", "0.0.0.0", "--porta", "9200", "--termos-arquivo", "pipelines/termos.txt", "--limite", "${LIMITE:-500}", "--ciclo-min", "${CICLO_MIN:-360}", "--cache-ttl-s", "${CACHE_TTL_S:-300}"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "pipelines.paguemenos", "consultar", "--porta", "9200", "--vivo"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+
+  pipeline-extrafarma:
+    <<: *pipeline
+    command: ["python", "-m", "pipelines.extrafarma", "servir", "--host", "0.0.0.0", "--porta", "9201", "--termos-arquivo", "pipelines/termos.txt", "--limite", "${LIMITE:-500}", "--ciclo-min", "${CICLO_MIN:-360}", "--cache-ttl-s", "${CACHE_TTL_S:-300}"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "pipelines.extrafarma", "consultar", "--porta", "9201", "--vivo"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+
+  # Sem depends_on: o backend deve subir e responder mesmo com farmacias ou banco fora do ar.
+  sd-backend:
+    build: .
+    image: sd-tema5:latest
+    restart: unless-stopped
+    command: ["python", "-m", "backend", "servir", "--host", "0.0.0.0", "--porta", "8000"]
+    environment:
+      SERVICOS: paguemenos=http://pipeline-paguemenos:9200,extrafarma=http://pipeline-extrafarma:9201,drogariaspacheco=${URL_DROGARIASPACHECO:?defina URL_DROGARIASPACHECO},venancio=${URL_VENANCIO:?defina URL_VENANCIO}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?defina ADMIN_TOKEN}
+      TIMEOUT_S: ${TIMEOUT_S:-2}
+      TENTATIVAS: ${TENTATIVAS:-3}
+      INTERVALO_RETRY_S: ${INTERVALO_RETRY_S:-0.2}
+      LIMITE_FALHAS: ${LIMITE_FALHAS:-5}
+      TEMPO_ABERTO_S: ${TEMPO_ABERTO_S:-15}
+      REGISTRO: /data/registro.jsonl
+      DATABASE_URL: postgresql://pipelines:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}@sd-postgres:5432/pipelines
+    volumes: ["backend_dados:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "backend", "vivo", "--porta", "8000"]
+      interval: 30s
+      timeout: 10s
+      start_period: 10s
+      retries: 3
+    networks: [rede]
+
+  sd-frontend:
+    build: ./frontend
+    image: sd-tema5-frontend:latest
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://sd-backend:8000
+    networks: [rede]
+
+networks:
+  rede:
+
+volumes:
+  postgres_dados:
+  backend_dados:

@@ -1,0 +1,76 @@
+# Maquina 2 (VM Azure, 1 GB de RAM): Drogarias Pacheco e Venancio, com banco e cache proprios.
+# Deploy pelo Dokploy (Remote Server). No painel, aba Domains, crie um subdominio para cada um:
+#   pipeline-drogariaspacheco, porta 9202
+#   pipeline-venancio, porta 9203
+#
+# Variaveis obrigatorias (aba Environment):
+#   POSTGRES_PASSWORD   so letras e numeros (vai dentro de uma URL): openssl rand -hex 24
+#   ADMIN_TOKEN         o MESMO das duas maquinas: openssl rand -hex 24
+name: sd-tema5-azure
+
+x-pipeline: &pipeline
+  build: .
+  image: sd-tema5:latest
+  restart: unless-stopped
+  depends_on:
+    sd-postgres: { condition: service_healthy }
+    sd-redis: { condition: service_healthy }
+  environment:
+    DATABASE_URL: postgresql://pipelines:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}@sd-postgres:5432/pipelines
+    REDIS_URL: redis://sd-redis:6379/0
+    ADMIN_TOKEN: ${ADMIN_TOKEN:?defina ADMIN_TOKEN}
+  networks: [rede]
+
+services:
+  sd-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pipelines
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+      POSTGRES_DB: pipelines
+    volumes:
+      - postgres_dados:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pipelines -d pipelines"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [rede]
+
+  sd-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [rede]
+
+  pipeline-drogariaspacheco:
+    <<: *pipeline
+    command: ["python", "-m", "pipelines.drogariaspacheco", "servir", "--host", "0.0.0.0", "--porta", "9202", "--termos-arquivo", "pipelines/termos.txt", "--limite", "${LIMITE:-500}", "--ciclo-min", "${CICLO_MIN:-360}", "--cache-ttl-s", "${CACHE_TTL_S:-300}"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "pipelines.drogariaspacheco", "consultar", "--porta", "9202", "--vivo"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+
+  pipeline-venancio:
+    <<: *pipeline
+    command: ["python", "-m", "pipelines.venancio", "servir", "--host", "0.0.0.0", "--porta", "9203", "--termos-arquivo", "pipelines/termos.txt", "--limite", "${LIMITE:-500}", "--ciclo-min", "${CICLO_MIN:-360}", "--cache-ttl-s", "${CACHE_TTL_S:-300}"]
+    healthcheck:
+      test: ["CMD", "python", "-m", "pipelines.venancio", "consultar", "--porta", "9203", "--vivo"]
+      interval: 30s
+      timeout: 10s
+      start_period: 20s
+      retries: 3
+
+networks:
+  rede:
+
+volumes:
+  postgres_dados:
