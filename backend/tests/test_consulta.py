@@ -83,7 +83,16 @@ def test_erro_de_conexao() -> None:
 @pytest.mark.parametrize(
     ("resposta", "situacao", "falhas"),
     [
-        (httpx2.Response(422, json={"erro": "nome"}), "recusada", 0),
+        (
+            httpx2.Response(422, json={"servico": "a", "status": "erro", "erro": "nome"}),
+            "recusada",
+            0,
+        ),
+        (
+            httpx2.Response(404, json={"servico": "a", "status": "erro", "erro": "Not Found"}),
+            "recusada",
+            0,
+        ),
         (httpx2.Response(200, text="<html>"), "resposta_invalida", 1),
         (httpx2.Response(200, json={"status": "erro"}), "resposta_invalida", 1),
     ],
@@ -93,6 +102,22 @@ def test_erros_que_nao_sao_repetidos(resposta: httpx2.Response, situacao: str, f
     assert cenario.buscar().situacao == situacao
     assert cenario.chamadas == 1
     assert cenario.cliente.circuito.falhas_seguidas == falhas
+
+
+@pytest.mark.parametrize(
+    "resposta",
+    [
+        httpx2.Response(404, text="404 page not found"),  # Traefik com o conteiner parado
+        httpx2.Response(404, json={"erro": "nao encontrado"}),
+        httpx2.Response(403, text="<html>Forbidden</html>"),
+    ],
+)
+def test_4xx_do_proxy_conta_como_servico_fora_do_ar(resposta: httpx2.Response) -> None:
+    cenario = _Cenario(*[resposta for _ in range(5)])
+    primeira = cenario.buscar()
+    assert (primeira.situacao, len(primeira.tentativas)) == ("erro_http", 3)
+    assert primeira.detalhe is not None and "proxy" in primeira.detalhe
+    assert cenario.buscar().circuito == "aberto"
 
 
 def test_circuito_abre_bloqueia_e_se_recupera() -> None:

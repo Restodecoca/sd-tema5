@@ -24,7 +24,7 @@ Situacao: TypeAlias = Literal[
     "resposta_invalida",
     "circuito_aberto",
 ]
-# Falhas passageiras: vale tentar de novo. Resposta invalida e recusa (4xx) se repetiriam.
+# Falhas passageiras: vale tentar de novo. Resposta invalida e recusa (4xx do servico) se repetiriam.
 TEMPORARIAS: frozenset[Situacao] = frozenset({"timeout", "erro_conexao", "erro_http"})
 
 Dormir = Callable[[float], Awaitable[object]]
@@ -122,7 +122,7 @@ class ClienteServico:
                         "detalhe": resposta.detalhe,
                     }
                 )
-                # Recusa (4xx) mostra que o servico esta de pe: nao conta como falha.
+                # Recusa (4xx do proprio servico) mostra que ele esta de pe: nao conta como falha.
                 if resposta.situacao in ("sucesso", "recusada"):
                     self.circuito.sucesso(permissao)
                 else:
@@ -166,13 +166,27 @@ class ClienteServico:
 
         codigo = resposta.status_code
         if codigo != 200:
-            situacao: Situacao = "erro_http" if codigo >= 500 or codigo == 429 else "recusada"
-            return Resposta(situacao, f"HTTP {codigo}{_mensagem(resposta)}")
+            if codigo >= 500 or codigo == 429:
+                return Resposta("erro_http", f"HTTP {codigo}{_mensagem(resposta)}")
+            if _do_servico(resposta):
+                return Resposta("recusada", f"HTTP {codigo}{_mensagem(resposta)}")
+            # 4xx que nao veio do servico: o proxy na frente dele respondeu sozinho (por exemplo
+            # 404 do Traefik com o conteiner parado). Para o backend, o servico esta fora do ar.
+            return Resposta("erro_http", f"HTTP {codigo} do proxy, sem resposta do servico")
         try:
             corpo = _RespostaBusca.model_validate_json(resposta.content)
         except ValidationError:
             return Resposta("resposta_invalida", "corpo fora do formato esperado")
         return Resposta("sucesso", itens=corpo.resultados)
+
+
+def _do_servico(resposta: httpx2.Response) -> bool:
+    """O servico sempre responde a erros com ``{"servico": ..., "status": "erro", ...}``."""
+    try:
+        corpo: Any = resposta.json()
+    except ValueError:
+        return False
+    return isinstance(corpo, dict) and "servico" in corpo and corpo.get("status") == "erro"
 
 
 def _mensagem(resposta: httpx2.Response) -> str:

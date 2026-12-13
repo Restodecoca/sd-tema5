@@ -97,9 +97,9 @@ O cliente HTTP do backend aceita até 1.000 conexões simultâneas. Com o limite
 
 | Situação | Nova tentativa | Conta para o circuito |
 | --- | --- | --- |
-| `timeout`, `erro_conexao`, `erro_http` (5xx ou 429) | sim | sim |
+| `timeout`, `erro_conexao`, `erro_http` (5xx, 429 ou 4xx do proxy) | sim | sim |
 | `resposta_invalida` (corpo fora do formato) | não | sim |
-| `recusada` (outros 4xx) | não | não |
+| `recusada` (4xx do próprio serviço) | não | não |
 
 **Circuit Breaker.** Um por farmácia, contando cada chamada HTTP. Com 3 tentativas por busca,
 ele abre durante a segunda busca seguida a um serviço fora do ar. Aberto, a busca nem chama o

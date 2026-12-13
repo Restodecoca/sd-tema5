@@ -290,9 +290,12 @@ que dobra a cada vez.
 | --- | --- | --- | --- |
 | `timeout` | não respondeu no prazo | sim | sim |
 | `erro_conexao` | conexão recusada, DNS ou certificado | sim | sim |
-| `erro_http` | HTTP 5xx ou 429 | sim | sim |
+| `erro_http` | HTTP 5xx ou 429, ou 4xx do proxy sem resposta do serviço | sim | sim |
 | `resposta_invalida` | corpo fora do formato | não | sim |
-| `recusada` | outros HTTP 4xx | não | não |
+| `recusada` | HTTP 4xx do próprio serviço (corpo `{"servico", "status": "erro"}`) | não | não |
+
+Um 4xx só é tratado como recusa quando vem do serviço. Com o contêiner parado, o proxy da
+máquina (Traefik) responde 404 sozinho; esse caso conta como serviço fora do ar.
 
 ### 8.3 Circuit Breaker
 
