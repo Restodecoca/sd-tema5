@@ -38,6 +38,8 @@ export interface Produto {
   gtin: string | null;
   nome: string;
   marca: string | null;
+  /** Foto do produto em alguma das lojas (ausente em servicos antigos). */
+  imagem?: string | null;
   menor_preco: number | null;
   economia: number;
   ofertas: Oferta[];

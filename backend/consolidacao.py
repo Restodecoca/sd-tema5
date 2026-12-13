@@ -47,6 +47,7 @@ def _produto(ofertas: dict[str, tuple[Resultado, Item]]) -> dict[str, Any]:
         "gtin": itens[0].gtin,
         "nome": itens[0].nome,
         "marca": next((i.marca for i in itens if i.marca), None),
+        "imagem": next((i.imagem for i in itens if i.imagem), None),
         "menor_preco": min(precos) / 100 if precos else None,
         "economia": (max(precos) - min(precos)) / 100 if len(precos) > 1 else 0.0,
         "ofertas": [

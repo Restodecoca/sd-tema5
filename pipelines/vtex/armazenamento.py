@@ -165,8 +165,8 @@ class Armazenamento:
             conexao.create_function("simplifica", 1, simplificar, deterministic=True)
             linhas = conexao.execute(
                 f"""
-                SELECT p.sku, p.nome, p.marca, p.gtin, p.url, pr.preco_centavos, pr.disponivel,
-                       pr.coletado_em
+                SELECT p.sku, p.nome, p.marca, p.gtin, p.url, p.imagem, pr.preco_centavos,
+                       pr.disponivel, pr.coletado_em
                 FROM produtos p
                 JOIN precos pr ON pr.id = (SELECT MAX(id) FROM precos WHERE sku = p.sku)
                 WHERE {condicoes}

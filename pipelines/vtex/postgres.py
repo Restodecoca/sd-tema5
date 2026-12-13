@@ -59,7 +59,8 @@ def _iso(valor: Any) -> str:
 
 # Mesma normalizacao de ``simplificar``, feita no banco (sem depender da extensao unaccent).
 _BUSCA = r"""
-SELECT p.sku, p.nome, p.marca, p.gtin, p.url, pr.preco_centavos, pr.disponivel, pr.coletado_em
+SELECT p.sku, p.nome, p.marca, p.gtin, p.url, p.imagem, pr.preco_centavos, pr.disponivel,
+       pr.coletado_em
 FROM produtos p
 JOIN precos pr ON pr.id = (SELECT MAX(id) FROM precos WHERE sku = p.sku)
 CROSS JOIN LATERAL (

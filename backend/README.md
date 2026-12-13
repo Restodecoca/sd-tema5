@@ -57,7 +57,7 @@ Exemplo ilustrativo, com a Venancio sem responder:
   "total": 1,
   "produtos": [
     {"gtin": "7891058017507", "nome": "Dorflex 36 Comprimidos", "marca": "Dorflex",
-     "menor_preco": 19.95, "economia": 0.0,
+     "imagem": "https://...", "menor_preco": 19.95, "economia": 0.0,
      "ofertas": [
        {"servico": "drogariaspacheco", "farmacia": "Drogarias Pacheco", "sku": "123",
         "nome": "Dorflex 36 Comprimidos", "preco": 19.95, "disponivel": true,

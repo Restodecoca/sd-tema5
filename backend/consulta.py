@@ -38,6 +38,7 @@ class Item(BaseModel):
     url: str
     marca: str | None = None
     gtin: str | None = None
+    imagem: str | None = None
     preco_centavos: int | None = None
     disponivel: bool = False
     coletado_em: str | None = None

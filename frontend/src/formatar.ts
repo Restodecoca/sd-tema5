@@ -47,3 +47,22 @@ export function linkSeguro(url: string): string | null {
 export function plural(n: number, singular: string, plural: string): string {
   return `${n} ${n === 1 ? singular : plural}`;
 }
+
+/** Preco mais alto entre as lojas que tem o produto: menor preco + diferenca. */
+export function maiorPreco(menor: number | null, economia: number): number | null {
+  return menor === null ? null : Math.round((menor + economia) * 100) / 100;
+}
+
+/** Quanto o menor preco fica abaixo do mais caro, em % inteiro (0 se nao ha diferenca). */
+export function desconto(menor: number | null, economia: number): number {
+  const maior = maiorPreco(menor, economia);
+  if (maior === null || maior <= 0 || economia <= 0) return 0;
+  return Math.round((economia / maior) * 100);
+}
+
+export function dataHora(iso: string | null): string | null {
+  if (!iso) return null;
+  const data = new Date(iso);
+  if (Number.isNaN(data.getTime())) return null;
+  return data.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}

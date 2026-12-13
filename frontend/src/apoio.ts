@@ -41,6 +41,7 @@ export const BUSCA_PARCIAL: RespostaBusca = {
       gtin: '7891058017507',
       nome: 'Dorflex 36 Comprimidos',
       marca: 'Dorflex',
+      imagem: null,
       menor_preco: 19.95,
       economia: 0,
       ofertas: [

@@ -1,65 +1,48 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { listarServicos } from './api';
-import { BarraServicos } from './componentes/BarraServicos';
+import { Cabecalho } from './componentes/Cabecalho';
+import { Rodape } from './componentes/Rodape';
+import { TituloSecao } from './componentes/TituloSecao';
+import { telaDaUrl, urlDaTela, type Tela } from './navegacao';
 import { Busca } from './paginas/Busca';
+import { Inicio } from './paginas/Inicio';
 import { Registros } from './paginas/Registros';
 import { Servicos } from './paginas/Servicos';
 import { usePolling } from './usePolling';
 
-type Aba = 'busca' | 'servicos' | 'registros';
-
-const ABAS: { id: Aba; rotulo: string }[] = [
-  { id: 'busca', rotulo: 'Busca' },
-  { id: 'servicos', rotulo: 'Serviços e falhas' },
-  { id: 'registros', rotulo: 'Registros' },
-];
-
 export function App() {
-  const [aba, setAba] = useState<Aba>(() => {
-    const inicial = window.location.hash.slice(1);
-    return ABAS.some((a) => a.id === inicial) ? (inicial as Aba) : 'busca';
-  });
+  const [tela, setTela] = useState<Tela>(() => telaDaUrl());
   const servicos = usePolling(listarServicos, 2000);
 
+  useEffect(() => {
+    const voltar = () => setTela(telaDaUrl());
+    window.addEventListener('popstate', voltar);
+    return () => window.removeEventListener('popstate', voltar);
+  }, []);
+
+  const navegar = useCallback((nova: Tela) => {
+    window.history.pushState(null, '', urlDaTela(nova));
+    setTela(nova);
+    window.scrollTo({ top: 0 });
+  }, []);
+
   return (
-    <div className="pagina">
-      <header className="topo">
-        <div>
-          <h1>Comparador de preços de farmácias</h1>
-          <p className="subtitulo">Quatro farmácias consultadas em paralelo, mesmo quando alguma falha.</p>
-        </div>
-        <BarraServicos leitura={servicos} />
-      </header>
-
-      <nav className="abas" aria-label="Seções">
-        {ABAS.map(({ id, rotulo }) => (
-          <button
-            key={id}
-            type="button"
-            className={aba === id ? 'aba ativa' : 'aba'}
-            aria-current={aba === id ? 'page' : undefined}
-            onClick={() => {
-              setAba(id);
-              window.history.replaceState(null, '', `#${id}`);
-            }}
-          >
-            {rotulo}
-          </button>
-        ))}
-      </nav>
-
+    <div className="site">
+      <Cabecalho tela={tela} navegar={navegar} servicos={servicos} />
       <main>
-        {/* As telas ficam montadas: trocar de aba nao apaga a busca em andamento. */}
-        <section hidden={aba !== 'busca'}>
-          <Busca />
+        {tela.tipo === 'inicio' && <Inicio navegar={navegar} />}
+        {tela.tipo === 'busca' && <Busca key={tela.termo} termo={tela.termo} navegar={navegar} />}
+        {/* As telas tecnicas ficam montadas: o filtro e o token digitados nao se perdem. */}
+        <section className="largura pagina-tecnica" hidden={tela.tipo !== 'servicos'}>
+          <TituloSecao chamada="Tolerância a falhas" titulo="Situação das farmácias" nivel={1} />
+          <Servicos leitura={servicos} ativo={tela.tipo === 'servicos'} />
         </section>
-        <section hidden={aba !== 'servicos'}>
-          <Servicos leitura={servicos} ativo={aba === 'servicos'} />
-        </section>
-        <section hidden={aba !== 'registros'}>
-          <Registros leitura={servicos} ativo={aba === 'registros'} />
+        <section className="largura pagina-tecnica" hidden={tela.tipo !== 'registros'}>
+          <TituloSecao chamada="Histórico" titulo="Registros de consultas e falhas" nivel={1} />
+          <Registros leitura={servicos} ativo={tela.tipo === 'registros'} />
         </section>
       </main>
+      <Rodape navegar={navegar} servicos={servicos} />
     </div>
   );
 }
