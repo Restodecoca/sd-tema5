@@ -120,17 +120,29 @@ input[type='number'], input[type='password'] { width: 100%; }
 .faixa-azul { background: linear-gradient(180deg, #1085c8 0%, #a4cde5 60%, var(--fundo) 100%); padding: 2rem 0 0.5rem; }
 .destaques { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.6rem; scrollbar-width: none; }
 .destaque {
-  aspect-ratio: 4 / 5; border: 0; border-radius: 6px; color: #fff; padding: 1rem 0.9rem;
+  aspect-ratio: 4 / 5; border: 0; border-radius: 6px; color: #fff; padding: 0.9rem 0.9rem 0.8rem;
   display: flex; flex-direction: column; align-items: flex-start; text-align: left; box-shadow: var(--sombra);
   position: relative; overflow: hidden; transition: transform 0.15s;
 }
-.destaque::after { content: ''; position: absolute; right: -30%; bottom: -25%; width: 90%; aspect-ratio: 1; border-radius: 50%; background: rgba(255, 255, 255, 0.12); }
 .destaque:hover { transform: translateY(-3px); }
 .destaque-chamada { background: rgba(0, 0, 0, 0.22); padding: 0.15rem 0.6rem; border-radius: 1rem; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
-.destaque-titulo { font-size: clamp(1.3rem, 2.4vw, 2.1rem); font-weight: 900; line-height: 1; margin-top: 0.8rem; letter-spacing: -0.02em; }
+.destaque-titulo { font-size: clamp(1.2rem, 2.1vw, 1.85rem); font-weight: 900; line-height: 1; margin-top: 0.6rem; letter-spacing: -0.02em; }
 .destaque-texto { font-size: 12px; margin-top: 0.4rem; opacity: 0.95; }
-.destaque-arte { position: absolute; right: -0.6rem; bottom: 2.6rem; color: rgba(255, 255, 255, 0.28); transform: rotate(-12deg); }
-.destaque-botao { margin-top: auto; background: #fff; color: var(--texto); font-weight: 700; font-size: 12px; padding: 0.35rem 0.8rem; border-radius: 4px; position: relative; z-index: 1; }
+.cartaz-preco { display: grid; margin-top: 0.35rem; line-height: 1; }
+.cartaz-preco small { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.9; }
+.cartaz-preco > span { display: flex; align-items: flex-start; font-weight: 900; }
+.cartaz-moeda { font-size: 0.95rem; margin-top: 0.45rem; margin-right: 0.15rem; }
+.cartaz-preco b { font-size: clamp(1.8rem, 3.2vw, 2.6rem); letter-spacing: -0.03em; }
+.cartaz-preco sup { font-size: 1rem; margin-top: 0.25rem; }
+/* Fotos sobre um "pedestal" claro, como os encartes de farmacia. */
+.destaque-vitrine { position: relative; flex: 1; width: 100%; min-height: 0; display: flex; align-items: flex-end; justify-content: center; margin: 0.4rem 0 0.5rem; }
+.destaque-vitrine::before { content: ''; position: absolute; left: 6%; right: 6%; bottom: -4%; height: 34%; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.55) 70%, transparent); }
+.destaque-vitrine img { position: relative; height: 100%; max-height: 120px; max-width: 62%; object-fit: contain; filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.25)); }
+.destaque-vitrine.fotos-2 img:first-child { margin-right: -14%; z-index: 1; }
+.destaque-vitrine.fotos-2 img:last-child { transform: scale(0.85) translateY(4%); }
+.destaque-vitrine:has(.destaque-arte)::before { display: none; }
+.destaque-arte { position: absolute; right: -1.2rem; bottom: -0.4rem; color: rgba(255, 255, 255, 0.28); transform: rotate(-12deg); }
+.destaque-botao { background: #fff; color: var(--texto); font-weight: 700; font-size: 12px; padding: 0.35rem 0.8rem; border-radius: 4px; position: relative; z-index: 1; }
 
 .vantagens { list-style: none; padding: 0; margin: 1.25rem 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; }
 .vantagens li { display: flex; align-items: center; justify-content: center; gap: 0.75rem; color: var(--texto); }

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BUSCA_PARCIAL, responderJson, servico } from './apoio';
 import { App } from './App';
 import { CampoBusca } from './componentes/Cabecalho';
-import { limparVitrine } from './componentes/Prateleira';
+import { limparVitrine } from './vitrine';
 import { Busca } from './paginas/Busca';
 import type { RespostaBusca } from './tipos';
 

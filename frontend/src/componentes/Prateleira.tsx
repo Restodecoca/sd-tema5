@@ -1,27 +1,10 @@
 import { useEffect, useState } from 'react';
-import { buscar } from '../api';
 import { desconto } from '../formatar';
-import type { Produto, RespostaBusca } from '../tipos';
+import type { Produto } from '../tipos';
+import { buscarVitrine } from '../vitrine';
 import { Carrossel } from './Carrossel';
 import { CartaoEsqueleto, CartaoProduto } from './CartaoProduto';
 import { TituloSecao } from './TituloSecao';
-
-const VALIDADE_MS = 5 * 60 * 1000;
-const guardadas = new Map<string, { em: number; resposta: Promise<RespostaBusca> }>();
-
-/** A vitrine repete os mesmos termos: guarda a resposta por alguns minutos para nao refazer a busca. */
-function buscarVitrine(termo: string): Promise<RespostaBusca> {
-  const guardada = guardadas.get(termo);
-  if (guardada && Date.now() - guardada.em < VALIDADE_MS) return guardada.resposta;
-  const resposta = buscar(termo);
-  guardadas.set(termo, { em: Date.now(), resposta });
-  resposta.catch(() => guardadas.delete(termo));
-  return resposta;
-}
-
-export function limparVitrine() {
-  guardadas.clear();
-}
 
 /** Primeiro o que aparece em mais lojas e tem a maior diferenca de preco. */
 function ordenarVitrine(produtos: Produto[]): Produto[] {
