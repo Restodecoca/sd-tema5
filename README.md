@@ -136,6 +136,7 @@ experimentos 4 e 8). A bateria completa leva cerca de 1 min 30 s.
 | `web/app.py` | frontend opcional em Streamlit |
 | `scripts/gerar_apresentacao.py` | geração reproduzível dos slides com python-pptx |
 | `scripts/gerar_diagramas.py` | diagrama UML de casos de uso (Matplotlib) |
+| `scripts/graficos_slides.py` | gráficos dos experimentos do Trabalho 2 no formato dos slides (Matplotlib) |
 | `pipelines/vtex/` | motor comum dos pipelines de sites reais (coleta, sitemap, extração, armazenamento SQLite/Postgres, cache Redis, API REST, CLI) |
 | `pipelines/<farmacia>/` | pipeline de cada farmácia: domínio, porta, extrator (se próprio) e testes |
 | `Dockerfile`, `compose.yaml` | imagem única e orquestração: pipelines, Postgres, Redis e (opcional) o trabalho original |
