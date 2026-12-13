@@ -8,7 +8,7 @@
 
 Este documento descreve a arquitetura, os requisitos, a comunicação, os mecanismos de
 tolerância a falhas, a modelagem e a implantação. Os experimentos, com tabelas, gráficos e
-análise, são tratados no relatório experimental.
+análise, são tratados no [relatório experimental](relatorio-trabalho-2.md).
 
 ## 1. Visão geral
 

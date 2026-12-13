@@ -175,6 +175,9 @@ uv run ruff check .       # lint/docstrings, sem erros
 - [`docs/experimentos.md`](docs/experimentos.md) — resultados gerados dos experimentos.
 - [`docs/melhorias-e-testes.md`](docs/melhorias-e-testes.md) — melhorias feitas e testes executados.
 - [`docs/relatorio.md`](docs/relatorio.md) — relatório técnico completo.
+- [`docs/trabalho-2.md`](docs/trabalho-2.md) — documentação técnica do Trabalho 2.
+- [`docs/relatorio-trabalho-2.md`](docs/relatorio-trabalho-2.md) — relatório experimental do Trabalho 2.
+- [`docs/relatorio-trabalho-2.pdf`](docs/relatorio-trabalho-2.pdf) — relatório experimental em PDF, com capa (`uv run --with reportlab python scripts/gerar_relatorio_pdf.py`).
 - [`docs/guia-apresentacao.md`](docs/guia-apresentacao.md) — roteiro de 15–20 min e comandos.
 - [`docs/apresentacao.md`](docs/apresentacao.md) — conteúdo dos slides.
 - [`docs/apresentacao.pptx`](docs/apresentacao.pptx) — slides prontos (editáveis).
@@ -334,6 +337,9 @@ Os seis experimentos obrigatórios rodam com um comando e geram tabelas e gráfi
 uv run python -m experimentos executar --rapido   # confere o roteiro (~1 min)
 uv run python -m experimentos executar            # perfil completo (~15 min)
 ```
+
+O [relatório experimental](docs/relatorio-trabalho-2.md) analisa a execução contra os dois
+servidores (`resultados/trabalho2-remoto/`).
 
 ## Docker: pipelines em servidores separados, Postgres e Redis
 
