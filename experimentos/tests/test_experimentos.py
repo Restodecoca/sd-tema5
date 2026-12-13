@@ -104,3 +104,24 @@ def test_roteiro_rapido_dos_seis_experimentos(tmp_path: Path) -> None:
     resultados = {f"exp{n}": roteiro(ctx) for n, roteiro in EXPERIMENTOS.items()}
     gerar_relatorio(resultados, tmp_path)
     assert len(list((tmp_path / "graficos").glob("*.png"))) == 6
+
+
+def test_resumo_do_experimento_6_usa_a_primeira_falha_quando_o_enter_atrasa() -> None:
+    from experimentos.remoto import resumo_exp6
+
+    def busca(t: float, situacao: str) -> dict[str, object]:
+        servicos = {loja: {"situacao": "sucesso", "circuito": "fechado"} for loja in LOJAS}
+        servicos["venancio"] = {"situacao": situacao, "circuito": "fechado"}
+        return {
+            "t": t,
+            "status": "completo" if situacao == "sucesso" else "parcial",
+            "servicos": servicos,
+        }
+
+    buscas = [busca(t, "sucesso" if t < 12 or t >= 40 else "erro_http") for t in range(0, 50, 2)]
+    transicoes = [{"t": 14.0, "para": "aberto"}, {"t": 41.0, "para": "fechado"}]
+    # Stop clicado aos 12 s, Enter so aos 17 s; Start aos 38 s.
+    r = resumo_exp6(buscas, transicoes, {"parou": 17.0, "religou": 38.0}, {})["resumo"]
+    assert (r["queda_em_s"], r["primeira_falha_em_s"], r["circuito_abriu_em_s"]) == (12, 12, 14.0)
+    assert (r["primeiro_sucesso_em_s"], r["circuito_fechou_em_s"]) == (40, 41.0)
+    assert r["buscas_durante_a_queda"] == r["parciais_durante_a_queda"] == 13

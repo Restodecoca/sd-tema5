@@ -38,6 +38,8 @@ SAIDA_PADRAO = RAIZ / "resultados" / "trabalho2-remoto"
 LOJAS_LOCAIS_DO_BACKEND = ("paguemenos", "extrafarma")
 # Rede de seguranca: se o roteiro for interrompido, a falha simulada expira sozinha.
 FALHA_EXPIRA_S = 600.0
+# Atraso maximo esperado entre o clique no Dokploy e o Enter de quem executa o experimento 6.
+FOLGA_DO_ENTER_S = 30.0
 
 Esperar = Callable[[str], object]
 
@@ -468,7 +470,13 @@ def resumo_exp6(
     def ok(busca: dict[str, Any]) -> bool:
         return bool(busca["servicos"]) and busca["servicos"][ALVO]["situacao"] == "sucesso"
 
-    primeira_falha = next((b["t"] for b in buscas if b["t"] >= parou and not ok(b)), None)
+    # Quem executa aperta Enter alguns segundos depois de clicar em Stop. Se uma busca ja falhou
+    # nesse intervalo, a queda comecou ali, e nao no Enter.
+    primeira_falha = next(
+        (b["t"] for b in buscas if parou - FOLGA_DO_ENTER_S <= b["t"] < religou and not ok(b)), None
+    )
+    if primeira_falha is not None:
+        parou = min(parou, primeira_falha)
     abriu = next((x["t"] for x in transicoes if x["para"] == "aberto"), None)
     sucesso = next((b["t"] for b in buscas if b["t"] >= religou and ok(b)), None)
     fechou = next((x["t"] for x in transicoes if x["para"] == "fechado" and x["t"] > religou), None)

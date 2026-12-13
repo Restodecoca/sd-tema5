@@ -1,6 +1,6 @@
 # Resultados dos experimentos (Trabalho 2)
 
-Execução em 2026-12-13T17:54:02+00:00 (perfil completo, dados publicados), Python 3.12.16, Linux-7.3.8-1-cachyos-x86_64-with-glibc2.44. Aplicação publicada em https://agregador.blipe.cloud (dois servidores); cliente fora deles.
+Execução em 2026-12-13T18:13:53+00:00 (perfil completo, dados publicados), Python 3.12.16, Linux-7.3.8-1-cachyos-x86_64-with-glibc2.44. Aplicação publicada em https://agregador.blipe.cloud (dois servidores); cliente fora deles.
 
 
 ## Experimento 1: funcionamento normal
@@ -110,14 +110,14 @@ Serviço: Drogaria Venancio; tempo de espera do circuito 15,0 s.
 
 | Marco | Valor |
 | --- | --- |
-| Stop no farmacias-azure em | 22,1 s |
-| Primeira busca com falha do serviço | 22,5 s |
-| Circuito abriu em | — s |
-| Start no farmacias-azure em | 441,6 s |
-| Primeira resposta do serviço após religar | 442,9 s |
-| Circuito fechou em | — s |
-| Tempo de recuperação após religar | 1,3 s |
-| Buscas durante a queda (parciais) | 837 (837) |
+| Stop no farmacias-azure em | 12,5 s |
+| Primeira busca com falha do serviço | 12,5 s |
+| Circuito abriu em | 14,5 s |
+| Start no farmacias-azure em | 105,0 s |
+| Primeira resposta do serviço após religar | 125,4 s |
+| Circuito fechou em | 126,2 s |
+| Tempo de recuperação após religar | 20,3 s |
+| Buscas durante a queda (parciais) | 176 (176) |
 | Demais serviços sempre responderam | sim |
 | Backend reiniciado | não |
 
@@ -125,4 +125,19 @@ Transições do circuito:
 
 | Instante (s) | Transição | Motivo |
 | --- | --- | --- |
+| 14,5 | fechado → aberto | 5 falhas seguidas |
+| 30,0 | aberto → meio_aberto | tempo de espera encerrado |
+| 30,6 | meio_aberto → aberto | chamada de teste falhou |
+| 45,9 | aberto → meio_aberto | tempo de espera encerrado |
+| 46,5 | meio_aberto → aberto | chamada de teste falhou |
+| 61,8 | aberto → meio_aberto | tempo de espera encerrado |
+| 62,4 | meio_aberto → aberto | chamada de teste falhou |
+| 77,7 | aberto → meio_aberto | tempo de espera encerrado |
+| 78,3 | meio_aberto → aberto | chamada de teste falhou |
+| 93,7 | aberto → meio_aberto | tempo de espera encerrado |
+| 94,3 | meio_aberto → aberto | chamada de teste falhou |
+| 109,5 | aberto → meio_aberto | tempo de espera encerrado |
+| 110,1 | meio_aberto → aberto | chamada de teste falhou |
+| 125,5 | aberto → meio_aberto | tempo de espera encerrado |
+| 126,2 | meio_aberto → fechado | servico voltou a responder |
 
