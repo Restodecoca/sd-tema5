@@ -69,7 +69,8 @@ def _cabecalho(meta: dict[str, Any] | None) -> str:
         return ""
     return (
         f"Execução em {meta['data']} (perfil {meta['perfil']}, dados {meta['dados']}), "
-        f"Python {meta['python']}, {meta['sistema']}. Todos os processos na mesma máquina.\n"
+        f"Python {meta['python']}, {meta['sistema']}. "
+        f"{meta.get('local', 'Todos os processos na mesma máquina.')}\n"
     )
 
 
@@ -97,12 +98,22 @@ def _tabelas_1(d: dict[str, Any]) -> str:
     por_termo = [
         [t, _num(v["produtos"]), _num(v["comparaveis"])] for t, v in r["por_termo"].items()
     ]
+    frio = ""
+    if "frio" in r:
+        frio_linhas = [
+            [_nome(loja), _num(r["por_servico"][loja]["media"]), _num(r["frio"][loja]["media"])]
+            for loja in LOJAS
+        ]
+        frio = "\n\nTempo por farmácia, medido no backend:\n\n" + formatar_tabela_markdown(
+            ["Farmácia", "Conexão reaproveitada (ms)", "Conexão nova (ms)"], frio_linhas
+        )
     return (
         "\n## Experimento 1: funcionamento normal\n\n"
         f"{r['cliente']['n']} buscas com os quatro serviços no ar, {r['completas']} completas.\n\n"
         + formatar_tabela_markdown(cab, linhas)
         + "\n\nResultados recebidos por termo (média por busca):\n\n"
         + formatar_tabela_markdown(["Termo", "Produtos", "Comparáveis (2+ farmácias)"], por_termo)
+        + frio
         + "\n"
     )
 
@@ -140,8 +151,9 @@ def _tabelas_2(d: dict[str, Any]) -> str:
     ]
     return (
         "\n## Experimento 2: latência\n\n"
-        f"Timeout de {_num(d['timeout_s'] * 1000, 0)} ms por tentativa; Circuit Breaker desativado "
-        "para medir só o efeito de timeout e retry.\n\n"
+        f"Timeout de {_num(d['timeout_s'] * 1000, 0)} ms por tentativa; "
+        + d.get("nota", "Circuit Breaker desativado para medir só o efeito de timeout e retry.")
+        + "\n\n"
         + formatar_tabela_markdown(cab, linhas)
         + "\n"
     )
@@ -241,11 +253,12 @@ def _tabelas_5(d: dict[str, Any]) -> str:
 
 def _tabelas_6(d: dict[str, Any]) -> str:
     r = d["resumo"]
+    queda, volta = d.get("rotulos", ["Processo encerrado", "Processo religado (pronto)"])
     pares = [
-        ("Processo encerrado em", f"{_num(r['queda_em_s'])} s"),
+        (f"{queda} em", f"{_num(r['queda_em_s'])} s"),
         ("Primeira busca com falha do serviço", f"{_num(r['primeira_falha_em_s'])} s"),
         ("Circuito abriu em", f"{_num(r['circuito_abriu_em_s'])} s"),
-        ("Processo religado (pronto) em", f"{_num(r['religado_em_s'])} s"),
+        (f"{volta} em", f"{_num(r['religado_em_s'])} s"),
         ("Primeira resposta do serviço após religar", f"{_num(r['primeiro_sucesso_em_s'])} s"),
         ("Circuito fechou em", f"{_num(r['circuito_fechou_em_s'])} s"),
         ("Tempo de recuperação após religar", f"{_num(r['recuperacao_apos_religar_s'])} s"),
@@ -417,7 +430,11 @@ def _linha_do_tempo(
 
 def _grafico_4(d: dict[str, Any], pasta: Path) -> None:
     plt = _pyplot()
-    figura, eixos = _eixo(plt, 8.4, 6.4, nrows=2, sharex=True, sharey=True)
+    quantas = len(d["execucoes"])
+    figura, grade = _eixo(
+        plt, 8.4, 3.2 * quantas, nrows=quantas, sharex=True, sharey=True, squeeze=False
+    )
+    eixos = grade[:, 0]
     f = d["fases"]
     for eixo, (nome, execucao) in zip(eixos, d["execucoes"].items(), strict=True):
         r = execucao["resumo"]
@@ -427,7 +444,7 @@ def _grafico_4(d: dict[str, Any], pasta: Path) -> None:
             fontsize=10,
         )
     eixos[0].legend(frameon=False, fontsize=7, loc="upper right")
-    eixos[1].set_xlabel("Tempo desde o início (s)", color=MUTED)
+    eixos[-1].set_xlabel("Tempo desde o início (s)", color=MUTED)
     figura.suptitle(
         "Experimento 4: Circuit Breaker evita esperar por um serviço que falha", fontsize=12
     )
@@ -483,7 +500,14 @@ def _grafico_6(d: dict[str, Any], pasta: Path) -> None:
     _linha_do_tempo(eixos[0], d, d["alvo"], queda, volta)
     eixos[0].legend(frameon=False, fontsize=7, loc="upper right")
     eixos[0].set_title(
-        f"{_nome(d['alvo'])}: processo encerrado em {queda:g} s e religado em {volta:g} s",
+        " · ".join(
+            f"{rotulo} em {instante:g} s"
+            for rotulo, instante in zip(
+                d.get("rotulos", ["processo encerrado", "processo religado"]),
+                (queda, volta),
+                strict=True,
+            )
+        ),
         fontsize=10,
     )
     fim = max(b["t"] for b in d["buscas"])

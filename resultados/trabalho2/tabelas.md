@@ -1,6 +1,6 @@
 # Resultados dos experimentos (Trabalho 2)
 
-Execução em 2026-12-11T19:06:03+00:00 (perfil completo, dados reais), Python 3.12.16, Linux-7.3.8-1-cachyos-x86_64-with-glibc2.44. Todos os processos na mesma máquina.
+Execução em 2026-12-13T15:51:43+00:00 (perfil completo, dados reais), Python 3.12.16, Linux-7.3.8-1-cachyos-x86_64-with-glibc2.44. Todos os processos na mesma máquina.
 
 
 ## Experimento 1: funcionamento normal
@@ -9,13 +9,13 @@ Execução em 2026-12-11T19:06:03+00:00 (perfil completo, dados reais), Python 3
 
 | Medida | Média (ms) | ± IC 95% | Mediana | P95 | Desvio | Produtos/busca |
 | --- | --- | --- | --- | --- | --- | --- |
-| Pague Menos | 12,0 | 0,6 | 11,6 | 15,7 | 2,0 | 13,3 |
-| Extrafarma | 12,0 | 0,5 | 12,1 | 13,9 | 1,6 | 12,4 |
-| Drogarias Pacheco | 13,8 | 0,5 | 14,0 | 15,6 | 1,5 | 17,9 |
-| Drogaria Venancio | 11,4 | 0,4 | 11,4 | 13,3 | 1,3 | 10,2 |
-| **Soma dos serviços** (se fossem consultados em sequência) | 49,3 | 1,7 | 49,5 | 56,1 | 5,4 | — |
-| **Backend** (consulta paralela e consolidação) | 16,7 | 0,6 | 16,9 | 18,8 | 1,8 | — |
-| **Cliente** (ponta a ponta) | 21,7 | 0,7 | 22,2 | 24,7 | 2,4 | — |
+| Pague Menos | 2,7 | 0,1 | 2,6 | 2,9 | 0,2 | 13,3 |
+| Extrafarma | 2,0 | 0,1 | 1,9 | 2,3 | 0,2 | 12,4 |
+| Drogarias Pacheco | 2,5 | 0,0 | 2,5 | 2,7 | 0,1 | 17,9 |
+| Drogaria Venancio | 1,9 | 0,1 | 1,9 | 2,3 | 0,2 | 10,2 |
+| **Soma dos serviços** (se fossem consultados em sequência) | 9,1 | 0,1 | 9,1 | 9,9 | 0,5 | — |
+| **Backend** (consulta paralela e consolidação) | 3,1 | 0,0 | 3,1 | 3,4 | 0,2 | — |
+| **Cliente** (ponta a ponta) | 4,1 | 0,1 | 4,2 | 4,5 | 0,2 | — |
 
 Resultados recebidos por termo (média por busca):
 
@@ -38,28 +38,28 @@ Timeout de 2.000 ms por tentativa; Circuit Breaker desativado para medir só o e
 
 | Atraso aplicado em | Atraso (ms) | Tempo médio (ms) | ± IC 95% | P95 | Completas / parciais / indisponíveis | Tentativas no serviço lento | Produtos |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| um servico | 0 | 15,2 | 1,0 | 16,5 | 5 / 0 / 0 | 1,00 | 33,0 |
-| um servico | 200 | 219,2 | 7,3 | 227,2 | 5 / 0 / 0 | 1,00 | 33,0 |
-| um servico | 500 | 519,1 | 5,5 | 525,0 | 5 / 0 / 0 | 1,00 | 33,0 |
-| um servico | 1.000 | 1.016,7 | 4,7 | 1.021,4 | 5 / 0 / 0 | 1,00 | 33,0 |
-| um servico | 1.500 | 1.522,5 | 2,2 | 1.524,6 | 5 / 0 / 0 | 1,00 | 33,0 |
-| um servico | 2.500 | 6.615,7 | 3,7 | 6.620,3 | 0 / 5 / 0 | 3,00 | 30,0 |
-| todos os servicos | 0 | 24,8 | 0,8 | 25,9 | 5 / 0 / 0 | 1,00 | 33,0 |
-| todos os servicos | 200 | 218,3 | 1,5 | 219,9 | 5 / 0 / 0 | 1,00 | 33,0 |
-| todos os servicos | 500 | 525,9 | 7,5 | 532,8 | 5 / 0 / 0 | 1,00 | 33,0 |
-| todos os servicos | 1.000 | 1.026,7 | 6,7 | 1.032,5 | 5 / 0 / 0 | 1,00 | 33,0 |
-| todos os servicos | 1.500 | 1.522,3 | 4,1 | 1.526,6 | 5 / 0 / 0 | 1,00 | 33,0 |
-| todos os servicos | 2.500 | 6.613,6 | 1,6 | 6.615,2 | 0 / 0 / 5 | 3,00 | 0,0 |
+| um servico | 0 | 4,2 | 0,2 | 4,4 | 5 / 0 / 0 | 1,00 | 33,0 |
+| um servico | 200 | 205,9 | 0,7 | 206,6 | 5 / 0 / 0 | 1,00 | 33,0 |
+| um servico | 500 | 506,5 | 0,5 | 507,1 | 5 / 0 / 0 | 1,00 | 33,0 |
+| um servico | 1.000 | 1.006,8 | 0,8 | 1.007,8 | 5 / 0 / 0 | 1,00 | 33,0 |
+| um servico | 1.500 | 1.506,8 | 0,4 | 1.507,2 | 5 / 0 / 0 | 1,00 | 33,0 |
+| um servico | 2.500 | 6.607,6 | 1,5 | 6.609,2 | 0 / 5 / 0 | 3,00 | 30,0 |
+| todos os servicos | 0 | 4,6 | 0,3 | 4,9 | 5 / 0 / 0 | 1,00 | 33,0 |
+| todos os servicos | 200 | 206,5 | 0,2 | 206,7 | 5 / 0 / 0 | 1,00 | 33,0 |
+| todos os servicos | 500 | 507,3 | 1,0 | 507,8 | 5 / 0 / 0 | 1,00 | 33,0 |
+| todos os servicos | 1.000 | 1.007,1 | 0,7 | 1.007,8 | 5 / 0 / 0 | 1,00 | 33,0 |
+| todos os servicos | 1.500 | 1.507,7 | 0,8 | 1.508,4 | 5 / 0 / 0 | 1,00 | 33,0 |
+| todos os servicos | 2.500 | 6.607,2 | 1,1 | 6.608,8 | 0 / 0 / 5 | 3,00 | 0,0 |
 
 
 ## Experimento 3: serviço indisponível
 
 | Situação de Drogaria Venancio | Buscas | Resultado parcial | Outros serviços ok (de 3) | Tempo médio (ms) | ± IC 95% | P95 | Tentativas no serviço | Falha registrada |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| todos disponiveis | 8 | 0/8 | 3,00 | 18,1 | 0,9 | 19,4 | 1,00 | 0/8 |
-| indisponibilidade simulada (HTTP 503) | 8 | 8/8 | 3,00 | 625,0 | 1,6 | 626,9 | 3,00 | 8/8 |
-| processo encerrado (conexao recusada) | 8 | 8/8 | 3,00 | 620,2 | 2,3 | 623,4 | 3,00 | 8/8 |
-| queda durante a consulta | 8 | 8/8 | 3,00 | 768,4 | 2,4 | 775,1 | 3,00 | 8/8 |
+| todos disponiveis | 8 | 0/8 | 3,00 | 4,3 | 0,1 | 4,5 | 1,00 | 0/8 |
+| indisponibilidade simulada (HTTP 503) | 8 | 8/8 | 3,00 | 610,6 | 5,4 | 626,5 | 3,00 | 8/8 |
+| processo encerrado (conexao recusada) | 8 | 8/8 | 3,00 | 607,0 | 0,8 | 608,2 | 3,00 | 8/8 |
+| queda durante a consulta | 8 | 8/8 | 3,00 | 757,4 | 0,7 | 759,2 | 3,00 | 8/8 |
 
 
 ## Experimento 4: falhas recorrentes e Circuit Breaker
@@ -68,16 +68,16 @@ Drogaria Venancio com atraso de 6.000 ms (acima do timeout de 2.000 ms) entre 3,
 
 | Configuração | Buscas | Buscas na fase de falha | Tempo médio na falha (ms) | Pior tempo (ms) | Chamadas HTTP ao serviço na falha | Buscas que o circuito bloqueou | Circuito abriu (s após a falha) | Circuito fechou (s após o fim da falha) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| com circuit breaker | 54 | 20 | 662,2 | 6.621,9 | 6 | 17 | 10,9 | 7,9 |
-| sem circuit breaker | 36 | 4 | 5.515,3 | 6.616,7 | 11 | 0 | — | — |
+| com circuit breaker | 54 | 20 | 646,3 | 6.607,2 | 6 | 17 | 10,8 | 7,9 |
+| sem circuit breaker | 36 | 4 | 5.507,9 | 6.607,9 | 11 | 0 | — | — |
 
 Transições do circuito (com Circuit Breaker):
 
 | Instante (s) | Transição | Motivo |
 | --- | --- | --- |
-| 13,9 | fechado → aberto | 5 falhas seguidas |
-| 21,9 | aberto → meio_aberto | tempo de espera encerrado |
-| 23,9 | meio_aberto → aberto | chamada de teste falhou |
+| 13,8 | fechado → aberto | 5 falhas seguidas |
+| 21,8 | aberto → meio_aberto | tempo de espera encerrado |
+| 23,8 | meio_aberto → aberto | chamada de teste falhou |
 | 31,9 | aberto → meio_aberto | tempo de espera encerrado |
 | 31,9 | meio_aberto → fechado | servico voltou a responder |
 
@@ -88,18 +88,18 @@ Cada cliente faz 5 buscas em sequência; todos começam juntos. Vazão: média e
 
 | Série | Clientes simultâneos | Buscas | Vazão (buscas/s) | Latência média (ms) | P95 (ms) | Máx (ms) | Buscas sem resultado completo |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| servicos normais | 1 | 25 | 81,3 ± 5,0 | 12,3 | 13,9 | 14,0 | 0 |
-| servicos normais | 5 | 125 | 138,5 ± 14,6 | 34,1 | 53,3 | 83,2 | 0 |
-| servicos normais | 10 | 250 | 116,9 ± 11,2 | 80,3 | 131,0 | 188,3 | 0 |
-| servicos normais | 25 | 625 | 114,6 ± 25,0 | 211,2 | 342,7 | 468,8 | 0 |
-| servicos normais | 50 | 1250 | 120,8 ± 18,4 | 393,7 | 682,3 | 939,9 | 0 |
-| servicos normais | 100 | 2500 | 97,0 ± 19,2 | 977,7 | 1.744,8 | 1.942,3 | 0 |
-| um servico lento (500 ms) | 1 | 25 | 1,9 ± 0,0 | 516,5 | 519,2 | 520,9 | 0 |
-| um servico lento (500 ms) | 5 | 125 | 9,5 ± 0,1 | 522,6 | 544,9 | 562,6 | 0 |
-| um servico lento (500 ms) | 10 | 250 | 18,5 ± 0,1 | 529,5 | 580,1 | 596,5 | 0 |
-| um servico lento (500 ms) | 25 | 625 | 43,2 ± 0,4 | 549,3 | 687,3 | 750,8 | 0 |
-| um servico lento (500 ms) | 50 | 1250 | 78,1 ± 3,1 | 592,1 | 895,8 | 1.068,2 | 0 |
-| um servico lento (500 ms) | 100 | 2500 | 84,4 ± 15,7 | 1.103,5 | 1.685,0 | 1.919,9 | 0 |
+| servicos normais | 1 | 25 | 221,4 ± 1,5 | 4,5 | 5,2 | 5,4 | 0 |
+| servicos normais | 5 | 125 | 312,0 ± 43,0 | 15,2 | 22,4 | 43,6 | 0 |
+| servicos normais | 10 | 250 | 238,3 ± 13,3 | 39,8 | 58,6 | 63,3 | 0 |
+| servicos normais | 25 | 625 | 216,0 ± 7,3 | 108,8 | 139,8 | 215,9 | 0 |
+| servicos normais | 50 | 1250 | 235,5 ± 12,5 | 200,5 | 353,7 | 489,8 | 0 |
+| servicos normais | 100 | 2500 | 128,4 ± 20,2 | 712,4 | 1.105,4 | 1.681,7 | 0 |
+| um servico lento (500 ms) | 1 | 25 | 2,0 ± 0,0 | 507,5 | 509,9 | 510,7 | 0 |
+| um servico lento (500 ms) | 5 | 125 | 9,7 ± 0,1 | 511,0 | 525,8 | 534,2 | 0 |
+| um servico lento (500 ms) | 10 | 250 | 19,2 ± 0,1 | 514,4 | 539,6 | 551,7 | 0 |
+| um servico lento (500 ms) | 25 | 625 | 47,0 ± 0,3 | 520,5 | 579,2 | 599,2 | 0 |
+| um servico lento (500 ms) | 50 | 1250 | 89,3 ± 0,3 | 537,7 | 694,7 | 720,1 | 0 |
+| um servico lento (500 ms) | 100 | 2500 | 148,1 ± 9,6 | 618,4 | 934,4 | 1.051,7 | 0 |
 
 
 ## Experimento 6: recuperação do serviço
@@ -111,10 +111,10 @@ Serviço: Pague Menos; tempo de espera do circuito 8,0 s.
 | Processo encerrado em | 4,0 s |
 | Primeira busca com falha do serviço | 4,0 s |
 | Circuito abriu em | 4,8 s |
-| Processo religado (pronto) em | 18,7 s |
+| Processo religado (pronto) em | 18,4 s |
 | Primeira resposta do serviço após religar | 21,2 s |
 | Circuito fechou em | 21,2 s |
-| Tempo de recuperação após religar | 2,5 s |
+| Tempo de recuperação após religar | 2,7 s |
 | Buscas durante a queda (parciais) | 29 (29) |
 | Demais serviços sempre responderam | sim |
 | Backend reiniciado | não |
@@ -124,8 +124,8 @@ Transições do circuito:
 | Instante (s) | Transição | Motivo |
 | --- | --- | --- |
 | 4,8 | fechado → aberto | 5 falhas seguidas |
-| 13,2 | aberto → meio_aberto | tempo de espera encerrado |
-| 13,2 | meio_aberto → aberto | chamada de teste falhou |
-| 21,2 | aberto → meio_aberto | tempo de espera encerrado |
+| 13,1 | aberto → meio_aberto | tempo de espera encerrado |
+| 13,1 | meio_aberto → aberto | chamada de teste falhou |
+| 21,1 | aberto → meio_aberto | tempo de espera encerrado |
 | 21,2 | meio_aberto → fechado | servico voltou a responder |
 

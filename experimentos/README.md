@@ -51,3 +51,28 @@ são tocados). Sem eles, gera dados sintéticos com semente fixa. Force com
   serviço lento e 100 clientes, 2.421 de 2.500 buscas saíram incompletas e os quatro circuitos
   abriram, mesmo com três farmácias saudáveis. O limite subiu para 1.000 conexões e as falhas
   dessa série desapareceram.
+
+## Contra os dois servidores
+
+`experimentos.remoto` roda os mesmos seis cenários na aplicação publicada, como um cliente de fora.
+Ele pede o `ADMIN_TOKEN` (ou lê a variável de ambiente), grava em `resultados/trabalho2-remoto/`
+e desliga as falhas simuladas ao terminar.
+
+```bash
+uv run python -m experimentos.remoto                # os seis
+uv run python -m experimentos.remoto --exp 1 4      # só alguns
+uv run python -m experimentos.remoto --rapido       # confere o roteiro
+```
+
+Diferenças em relação à execução local:
+
+| Nº | Como é feito nos servidores |
+| --- | --- |
+| 1 | mede também buscas depois de uma pausa (o backend abre conexão nova) |
+| 2 e 3 | Circuit Breaker ligado, com a contagem zerada antes de cada busca com falha |
+| 3 | só HTTP 503 (não há como matar um processo de fora) |
+| 4 | só com Circuit Breaker |
+| 5 | até 25 clientes, porque o servidor 1 hospeda outras coisas |
+| 6 | quem executa clica em Stop e Start no `farmacias-azure` do Dokploy quando o roteiro pede |
+
+Não use a aplicação durante a execução: outras buscas mudam o estado dos circuitos.
