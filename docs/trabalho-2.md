@@ -418,8 +418,9 @@ cd frontend && npm install && npm run dev
 
 ## 11. Limitações conhecidas
 
-- **Drogarias Pacheco na máquina 2:** o site responde 403 à VM da Azure, e o coletor para, como
-  previsto. O serviço está no ar, mas sem produtos nessa máquina.
+- **Drogarias Pacheco na máquina 2:** o site responde 403 à VM da Azure, e o coletor para a cada
+  ciclo, como previsto. O serviço está no ar e responde com os 208 produtos já guardados no banco,
+  mas os preços dele não se atualizam nessa máquina.
 - **Ponto único de falha:** há um só frontend e um só backend, na máquina 1. Não há
   balanceamento de carga nem réplicas.
 - **Estado em memória:** o circuito, os contadores e a falha simulada se perdem quando o

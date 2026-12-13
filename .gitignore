@@ -21,6 +21,8 @@ resultados/tmp/
 resultados/trabalho2/logs/
 resultados/trabalho2/tmp/
 resultados/trabalho2/rapido/
+resultados/trabalho2-remoto/rapido/
+resultados/trabalho2-remoto/logs/
 
 # Metadados do Windows
 *:Zone.Identifier
