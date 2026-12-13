@@ -17,7 +17,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
-from matplotlib.patches import Ellipse, FancyArrowPatch, Rectangle
+from matplotlib.patches import Ellipse, FancyArrowPatch, FancyBboxPatch, Rectangle
 
 Ponto = tuple[float, float]
 
@@ -96,9 +96,16 @@ def _associacao_secundaria(ax: Axes, ator: Ponto, caso: str) -> None:
     ax.plot([mao[0], fim[0]], [mao[1], fim[1]], color=COR_LINHA, lw=1.5, zorder=1)
 
 
-def _dependencia(ax: Axes, origem: str, destino: str, estereotipo: str, escala: float) -> None:
+def _dependencia(
+    ax: Axes,
+    origem: str,
+    destino: str,
+    estereotipo: str,
+    escala: float,
+    casos: dict[str, tuple[Ponto, str]] = CASOS,
+) -> None:
     """Seta tracejada ``origem -> destino`` rotulada com ``<<estereotipo>>``."""
-    c1, c2 = CASOS[origem][0], CASOS[destino][0]
+    c1, c2 = casos[origem][0], casos[destino][0]
     p1, p2 = _ponto_na_elipse(c1, c2), _ponto_na_elipse(c2, c1)
     ax.add_patch(
         FancyArrowPatch(
@@ -184,12 +191,172 @@ def desenhar_casos_de_uso(destino: Path, escala_fonte: float = 1.0) -> None:
     plt.close(fig)
 
 
+# Trabalho 2: mesma notacao, com os casos de uso da aplicacao Web distribuida.
+CASOS_T2: dict[str, tuple[Ponto, str]] = {
+    "UC01": ((8.2, 7.5), "Comparar preços de um produto"),
+    "UC02": ((8.2, 9.2), "Ver aviso de resultado parcial"),
+    "UC03": ((6.0, 5.4), "Acompanhar situação dos serviços"),
+    "UC04": ((6.0, 3.4), "Consultar registro de falhas"),
+    "UC05": ((9.6, 1.9), "Simular falha e recuperação"),
+    "UC06": ((13.6, 1.3), "Coletar preços periodicamente"),
+    "UC07": ((12.8, 6.0), "Tratar serviço lento ou indisponível"),
+    "UC08": ((12.8, 3.9), "Suspender chamadas (Circuit Breaker)"),
+}
+
+ATORES_T2: dict[str, Ponto] = {
+    "Usuário": (1.4, 7.0),
+    "Operador /\nApresentador": (1.4, 2.8),
+    "Serviço de\nFarmácia": (17.9, 7.6),
+    "Site da\nfarmácia": (17.9, 1.6),
+}
+
+
+def desenhar_casos_de_uso_t2(destino: Path) -> None:
+    """Desenha o diagrama de casos de uso do Trabalho 2 e grava o PNG em ``destino``."""
+    fig, ax = plt.subplots(figsize=(19.2, 11.2))
+    ax.set_xlim(0, 19.2)
+    ax.set_ylim(0, 11.0)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    ax.add_patch(Rectangle((2.8, 0.3), 13.7, 10.4, fc=COR_FRONTEIRA, ec=COR_LINHA, lw=2.0, zorder=0))
+    ax.text(9.65, 10.3, "Comparador de Preços de Farmácias (Web)", ha="center", va="center",
+            fontsize=14, fontweight="bold")
+    for nome, centro in ATORES_T2.items():
+        _ator(ax, nome, centro, 1.0)
+    for codigo, (centro, titulo) in CASOS_T2.items():
+        _caso(ax, codigo, centro, titulo, 1.0)
+    ligacoes = {
+        "Usuário": ("UC01", "UC03"),
+        "Operador /\nApresentador": ("UC03", "UC04", "UC05"),
+        "Serviço de\nFarmácia": ("UC01",),
+        "Site da\nfarmácia": ("UC06",),
+    }
+    for nome, casos in ligacoes.items():
+        x, y = ATORES_T2[nome]
+        mao = (x + 0.4 if x < 9 else x - 0.4, y + 0.45)
+        for caso in casos:
+            fim = _ponto_na_elipse(CASOS_T2[caso][0], mao)
+            ax.plot([mao[0], fim[0]], [mao[1], fim[1]], color=COR_LINHA, lw=1.5, zorder=1)
+    for origem, alvo in (("UC02", "UC01"), ("UC07", "UC01"), ("UC08", "UC07")):
+        _dependencia(ax, origem, alvo, "extend", 1.0, CASOS_T2)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(destino, dpi=140, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
+# --- Trabalho 2: arquitetura nos dois servidores ---------------------------------------------
+CORES_T2 = {
+    "web": "#DBEAFE",
+    "backend": "#FDE68A",
+    "servico": "#D1FAE5",
+    "dados": "#E5E7EB",
+    "externo": "#F3E8FF",
+}
+
+
+def _bloco(ax: Axes, area: tuple[float, float, float, float], texto: str, cor: str) -> None:
+    """Caixa ``(x, y, largura, altura)`` com o titulo em negrito na primeira linha."""
+    x, y, largura, altura = area
+    ax.add_patch(
+        FancyBboxPatch(
+            (x, y), largura, altura, boxstyle="round,pad=0,rounding_size=0.18",
+            fc=cor, ec=COR_LINHA, lw=1.6, zorder=2,
+        )
+    )
+    titulo, _, resto = texto.partition("\n")
+    meio_x, meio_y = x + largura / 2, y + altura / 2
+    deslocamento = 0.2 * resto.count("\n") + 0.22 if resto else 0.0
+    ax.text(meio_x, meio_y + deslocamento, titulo, ha="center", va="center",
+            fontsize=14, fontweight="bold", zorder=3)
+    if resto:
+        ax.text(meio_x, meio_y - 0.22, resto, ha="center", va="center",
+                fontsize=11.5, linespacing=1.3, zorder=3)
+
+
+def _seta(ax: Axes, inicio: Ponto, fim: Ponto, *, tracejada: bool = False) -> None:
+    ax.add_patch(
+        FancyArrowPatch(
+            inicio, fim, arrowstyle="-|>", mutation_scale=18, color=COR_LINHA, lw=1.7,
+            linestyle=(0, (5, 3)) if tracejada else "-", shrinkA=0, shrinkB=0, zorder=1,
+        )
+    )
+
+
+def _rotulo(ax: Axes, centro: Ponto, texto: str) -> None:
+    ax.text(*centro, texto, ha="center", va="center", fontsize=11, style="italic",
+            linespacing=1.25, bbox={"fc": "white", "ec": "none", "pad": 2.0}, zorder=4)
+
+
+def desenhar_arquitetura_t2(destino: Path) -> None:
+    """Desenha os dois servidores e suas ligacoes (formato 16:9, para os slides)."""
+    fig, ax = plt.subplots(figsize=(19.2, 10.8))
+    ax.set_xlim(0, 19.2)
+    ax.set_ylim(0, 10.8)
+    ax.set_aspect("equal")
+    ax.axis("off")
+
+    for x, largura, titulo, subtitulo in (
+        (3.0, 8.2, "Servidor 1 — VPS Hostinger", "agregador.blipe.cloud"),
+        (13.2, 5.8, "Servidor 2 — VM Azure",
+         "pacheco.blipe.cloud · venancio.blipe.cloud"),
+    ):
+        ax.add_patch(Rectangle((x, 1.7), largura, 8.9, fc=COR_FRONTEIRA, ec=COR_LINHA,
+                               lw=2.2, zorder=0))
+        ax.text(x + largura / 2, 10.25, titulo, ha="center", va="center", fontsize=16,
+                fontweight="bold")
+        ax.text(x + largura / 2, 9.82, subtitulo, ha="center", va="center", fontsize=12,
+                color="#4B5563")
+
+    _bloco(ax, (0.15, 7.1, 2.0, 1.5), "Navegador\nusuário", CORES_T2["externo"])
+    _bloco(ax, (3.4, 7.1, 2.4, 1.5), "Frontend\nReact + nginx", CORES_T2["web"])
+    _bloco(ax, (7.0, 6.8, 3.9, 2.1), "Backend (FastAPI)\ntimeout · retry\nCircuit Breaker",
+           CORES_T2["backend"])
+    _bloco(ax, (3.4, 4.7, 3.0, 1.2), "Pague Menos\nserviço :9200", CORES_T2["servico"])
+    _bloco(ax, (7.8, 4.7, 3.0, 1.2), "Extrafarma\nserviço :9201", CORES_T2["servico"])
+    _bloco(ax, (3.4, 2.2, 7.4, 1.2), "PostgreSQL + Redis\npreços, registro de falhas e cache",
+           CORES_T2["dados"])
+    _bloco(ax, (13.5, 4.7, 2.5, 1.3), "Pacheco\nserviço :9202", CORES_T2["servico"])
+    _bloco(ax, (16.4, 4.7, 2.5 - 0.1, 1.3), "Venancio\nserviço :9203", CORES_T2["servico"])
+    _bloco(ax, (13.5, 2.2, 5.3, 1.2), "PostgreSQL + Redis\npreços e cache", CORES_T2["dados"])
+    _bloco(ax, (3.0, 0.15, 16.0, 0.75),
+           "Sites das farmácias: Pague Menos · Extrafarma · Drogarias Pacheco · Venancio",
+           CORES_T2["externo"])
+
+    _seta(ax, (2.15, 7.85), (3.4, 7.85))
+    _rotulo(ax, (2.6, 8.25), "HTTPS")
+    _seta(ax, (5.8, 7.85), (7.0, 7.85))
+    _rotulo(ax, (6.4, 8.2), "/api")
+    _seta(ax, (7.7, 6.8), (5.5, 5.9))
+    _seta(ax, (9.4, 6.8), (9.4, 5.9))
+    _rotulo(ax, (9.4, 6.35), "REST/JSON")
+    _seta(ax, (10.9, 7.4), (14.7, 6.0))
+    _seta(ax, (10.9, 8.3), (17.6, 6.0))
+    _rotulo(ax, (12.2, 6.1), "REST/JSON\nHTTPS pela\ninternet")
+    _seta(ax, (7.1, 6.8), (7.1, 3.4), tracejada=True)
+    _rotulo(ax, (7.1, 4.05), "registro\nde falhas")
+
+    for x in (4.9, 9.3, 14.75, 17.6):
+        _seta(ax, (x, 4.7), (x, 3.4))
+
+    _seta(ax, (11.2, 9.25), (13.2, 9.25), tracejada=True)
+    _rotulo(ax, (12.2, 9.8), "Dokploy\n(deploy por SSH)")
+    for x in (7.1, 16.1):
+        _seta(ax, (x, 1.7), (x, 0.9), tracejada=True)
+        _rotulo(ax, (x, 1.3), "coleta periódica de preços")
+
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(destino, dpi=140, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
 def main() -> None:
     """Gera todos os diagramas desenhados por script."""
     raiz = Path(__file__).resolve().parent.parent
     destino = raiz / "docs" / "diagramas"
     desenhar_casos_de_uso(destino / "casos-de-uso.png")
     desenhar_casos_de_uso(destino / "casos-de-uso-slide.png", escala_fonte=1.25)
+    desenhar_casos_de_uso_t2(destino / "casos-de-uso-t2.png")
+    desenhar_arquitetura_t2(destino / "arquitetura-t2.png")
 
 
 if __name__ == "__main__":
