@@ -253,7 +253,8 @@ def entregaveis() -> list[Flowable]:
         ["1. Aplicação Web funcional", f"[{SITE}]({SITE})"],
         [
             "2. Código-fonte completo, com instruções de instalação e execução",
-            f"[{RAMO}]({RAMO}) (ramo trabalho-2; instruções na seção 10 deste documento)",
+            f"[{RAMO}]({RAMO}) (ramo trabalho-2; instruções na seção 10 deste documento). "
+            f"Cópia em [codigo-fonte.zip]({REPOSITORIO}/blob/trabalho-2/entregaveis/codigo-fonte.zip)",
         ],
         ["3. Documentação técnica", "Este documento"],
         [
