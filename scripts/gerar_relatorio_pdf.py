@@ -1,5 +1,5 @@
 # ruff: noqa: D103, RUF001  (funcoes de conteudo sem docstring, e o sinal de multiplicacao e do texto)
-"""Gera o relatorio experimental do Trabalho 2 em PDF (docs/relatorio-trabalho-2.pdf).
+"""Gera o relatorio experimental do Trabalho 2 em PDF (entregaveis/relatorio-experimental.pdf).
 
     uv run --with reportlab python scripts/gerar_relatorio_pdf.py
 
@@ -33,7 +33,7 @@ from reportlab.platypus import (
 
 RAIZ = Path(__file__).resolve().parent.parent
 GRAFICOS = RAIZ / "resultados" / "trabalho2-remoto" / "graficos"
-SAIDA = RAIZ / "docs" / "relatorio-trabalho-2.pdf"
+SAIDA = RAIZ / "entregaveis" / "relatorio-experimental.pdf"
 
 AUTORES = ["Anthony Quaresma", "Daniel Mendes", "Gabriel Rodrigues", "Isaque Nahalã", "Luan Assis"]
 TITULO = "Relatório experimental do Trabalho 2"

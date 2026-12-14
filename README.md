@@ -1,5 +1,18 @@
 # Tema 5 — Agregador de Preços de Farmácias
 
+## Entrega do Trabalho 2
+
+| Entregável | Onde está |
+| --- | --- |
+| Aplicação Web publicada | <https://agregador.blipe.cloud> |
+| Código-fonte (ramo `trabalho-2`) | <https://github.com/Restodecoca/sd-tema5/tree/trabalho-2> |
+| Documentação técnica | [`entregaveis/documentacao-tecnica.pdf`](entregaveis/documentacao-tecnica.pdf) |
+| Relatório experimental | [`entregaveis/relatorio-experimental.pdf`](entregaveis/relatorio-experimental.pdf) |
+
+Instalação e execução: seção 10 da [documentação técnica](docs/trabalho-2.md).
+
+## Trabalho 1
+
 Trabalho 1 da disciplina **Sistemas Distribuídos** (FACSI/UNIFESSPA), Grupo V.
 Aplicação cliente-servidor em Python que consulta **quatro farmácias independentes**
 via **sockets TCP**, executa as consultas de forma **sequencial ou concorrente com
@@ -178,7 +191,8 @@ uv run ruff check .       # lint/docstrings, sem erros
 - [`docs/relatorio.md`](docs/relatorio.md) — relatório técnico completo.
 - [`docs/trabalho-2.md`](docs/trabalho-2.md) — documentação técnica do Trabalho 2.
 - [`docs/relatorio-trabalho-2.md`](docs/relatorio-trabalho-2.md) — relatório experimental do Trabalho 2.
-- [`docs/relatorio-trabalho-2.pdf`](docs/relatorio-trabalho-2.pdf) — relatório experimental em PDF, com capa (`uv run --with reportlab python scripts/gerar_relatorio_pdf.py`).
+- [`entregaveis/relatorio-experimental.pdf`](entregaveis/relatorio-experimental.pdf) — relatório experimental em PDF, com capa (`uv run --with reportlab python scripts/gerar_relatorio_pdf.py`).
+- [`entregaveis/documentacao-tecnica.pdf`](entregaveis/documentacao-tecnica.pdf) — documentação técnica em PDF (`uv run --with reportlab python scripts/gerar_documentacao_pdf.py`).
 - [`docs/guia-apresentacao.md`](docs/guia-apresentacao.md) — roteiro de 15–20 min e comandos.
 - [`docs/apresentacao.md`](docs/apresentacao.md) — conteúdo dos slides.
 - [`docs/apresentacao.pptx`](docs/apresentacao.pptx) — slides prontos (editáveis).

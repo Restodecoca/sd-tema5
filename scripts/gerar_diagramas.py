@@ -218,9 +218,18 @@ def desenhar_casos_de_uso_t2(destino: Path) -> None:
     ax.set_ylim(0, 11.0)
     ax.set_aspect("equal")
     ax.axis("off")
-    ax.add_patch(Rectangle((2.8, 0.3), 13.7, 10.4, fc=COR_FRONTEIRA, ec=COR_LINHA, lw=2.0, zorder=0))
-    ax.text(9.65, 10.3, "Comparador de Preços de Farmácias (Web)", ha="center", va="center",
-            fontsize=14, fontweight="bold")
+    ax.add_patch(
+        Rectangle((2.8, 0.3), 13.7, 10.4, fc=COR_FRONTEIRA, ec=COR_LINHA, lw=2.0, zorder=0)
+    )
+    ax.text(
+        9.65,
+        10.3,
+        "Comparador de Preços de Farmácias (Web)",
+        ha="center",
+        va="center",
+        fontsize=14,
+        fontweight="bold",
+    )
     for nome, centro in ATORES_T2.items():
         _ator(ax, nome, centro, 1.0)
     for codigo, (centro, titulo) in CASOS_T2.items():
@@ -259,32 +268,71 @@ def _bloco(ax: Axes, area: tuple[float, float, float, float], texto: str, cor: s
     x, y, largura, altura = area
     ax.add_patch(
         FancyBboxPatch(
-            (x, y), largura, altura, boxstyle="round,pad=0,rounding_size=0.18",
-            fc=cor, ec=COR_LINHA, lw=1.6, zorder=2,
+            (x, y),
+            largura,
+            altura,
+            boxstyle="round,pad=0,rounding_size=0.18",
+            fc=cor,
+            ec=COR_LINHA,
+            lw=1.6,
+            zorder=2,
         )
     )
     titulo, _, resto = texto.partition("\n")
     meio_x, meio_y = x + largura / 2, y + altura / 2
     deslocamento = 0.2 * resto.count("\n") + 0.22 if resto else 0.0
-    ax.text(meio_x, meio_y + deslocamento, titulo, ha="center", va="center",
-            fontsize=14, fontweight="bold", zorder=3)
+    ax.text(
+        meio_x,
+        meio_y + deslocamento,
+        titulo,
+        ha="center",
+        va="center",
+        fontsize=14,
+        fontweight="bold",
+        zorder=3,
+    )
     if resto:
-        ax.text(meio_x, meio_y - 0.22, resto, ha="center", va="center",
-                fontsize=11.5, linespacing=1.3, zorder=3)
+        ax.text(
+            meio_x,
+            meio_y - 0.22,
+            resto,
+            ha="center",
+            va="center",
+            fontsize=11.5,
+            linespacing=1.3,
+            zorder=3,
+        )
 
 
 def _seta(ax: Axes, inicio: Ponto, fim: Ponto, *, tracejada: bool = False) -> None:
     ax.add_patch(
         FancyArrowPatch(
-            inicio, fim, arrowstyle="-|>", mutation_scale=18, color=COR_LINHA, lw=1.7,
-            linestyle=(0, (5, 3)) if tracejada else "-", shrinkA=0, shrinkB=0, zorder=1,
+            inicio,
+            fim,
+            arrowstyle="-|>",
+            mutation_scale=18,
+            color=COR_LINHA,
+            lw=1.7,
+            linestyle=(0, (5, 3)) if tracejada else "-",
+            shrinkA=0,
+            shrinkB=0,
+            zorder=1,
         )
     )
 
 
 def _rotulo(ax: Axes, centro: Ponto, texto: str) -> None:
-    ax.text(*centro, texto, ha="center", va="center", fontsize=11, style="italic",
-            linespacing=1.25, bbox={"fc": "white", "ec": "none", "pad": 2.0}, zorder=4)
+    ax.text(
+        *centro,
+        texto,
+        ha="center",
+        va="center",
+        fontsize=11,
+        style="italic",
+        linespacing=1.25,
+        bbox={"fc": "white", "ec": "none", "pad": 2.0},
+        zorder=4,
+    )
 
 
 def desenhar_arquitetura_t2(destino: Path) -> None:
@@ -297,30 +345,43 @@ def desenhar_arquitetura_t2(destino: Path) -> None:
 
     for x, largura, titulo, subtitulo in (
         (3.0, 8.2, "Servidor 1 — VPS Hostinger", "agregador.blipe.cloud"),
-        (13.2, 5.8, "Servidor 2 — VM Azure",
-         "pacheco.blipe.cloud · venancio.blipe.cloud"),
+        (13.2, 5.8, "Servidor 2 — VM Azure", "pacheco.blipe.cloud · venancio.blipe.cloud"),
     ):
-        ax.add_patch(Rectangle((x, 1.7), largura, 8.9, fc=COR_FRONTEIRA, ec=COR_LINHA,
-                               lw=2.2, zorder=0))
-        ax.text(x + largura / 2, 10.25, titulo, ha="center", va="center", fontsize=16,
-                fontweight="bold")
-        ax.text(x + largura / 2, 9.82, subtitulo, ha="center", va="center", fontsize=12,
-                color="#4B5563")
+        ax.add_patch(
+            Rectangle((x, 1.7), largura, 8.9, fc=COR_FRONTEIRA, ec=COR_LINHA, lw=2.2, zorder=0)
+        )
+        ax.text(
+            x + largura / 2, 10.25, titulo, ha="center", va="center", fontsize=16, fontweight="bold"
+        )
+        ax.text(
+            x + largura / 2, 9.82, subtitulo, ha="center", va="center", fontsize=12, color="#4B5563"
+        )
 
     _bloco(ax, (0.15, 7.1, 2.0, 1.5), "Navegador\nusuário", CORES_T2["externo"])
     _bloco(ax, (3.4, 7.1, 2.4, 1.5), "Frontend\nReact + nginx", CORES_T2["web"])
-    _bloco(ax, (7.0, 6.8, 3.9, 2.1), "Backend (FastAPI)\ntimeout · retry\nCircuit Breaker",
-           CORES_T2["backend"])
+    _bloco(
+        ax,
+        (7.0, 6.8, 3.9, 2.1),
+        "Backend (FastAPI)\ntimeout · retry\nCircuit Breaker",
+        CORES_T2["backend"],
+    )
     _bloco(ax, (3.4, 4.7, 3.0, 1.2), "Pague Menos\nserviço :9200", CORES_T2["servico"])
     _bloco(ax, (7.8, 4.7, 3.0, 1.2), "Extrafarma\nserviço :9201", CORES_T2["servico"])
-    _bloco(ax, (3.4, 2.2, 7.4, 1.2), "PostgreSQL + Redis\npreços, registro de falhas e cache",
-           CORES_T2["dados"])
+    _bloco(
+        ax,
+        (3.4, 2.2, 7.4, 1.2),
+        "PostgreSQL + Redis\npreços, registro de falhas e cache",
+        CORES_T2["dados"],
+    )
     _bloco(ax, (13.5, 4.7, 2.5, 1.3), "Pacheco\nserviço :9202", CORES_T2["servico"])
     _bloco(ax, (16.4, 4.7, 2.5 - 0.1, 1.3), "Venancio\nserviço :9203", CORES_T2["servico"])
     _bloco(ax, (13.5, 2.2, 5.3, 1.2), "PostgreSQL + Redis\npreços e cache", CORES_T2["dados"])
-    _bloco(ax, (3.0, 0.15, 16.0, 0.75),
-           "Sites das farmácias: Pague Menos · Extrafarma · Drogarias Pacheco · Venancio",
-           CORES_T2["externo"])
+    _bloco(
+        ax,
+        (3.0, 0.15, 16.0, 0.75),
+        "Sites das farmácias: Pague Menos · Extrafarma · Drogarias Pacheco · Venancio",
+        CORES_T2["externo"],
+    )
 
     _seta(ax, (2.15, 7.85), (3.4, 7.85))
     _rotulo(ax, (2.6, 8.25), "HTTPS")
@@ -349,6 +410,140 @@ def desenhar_arquitetura_t2(destino: Path) -> None:
     plt.close(fig)
 
 
+def desenhar_componentes_t2(destino: Path) -> None:
+    """Desenha os componentes da aplicacao e quem chama quem."""
+    fig, ax = plt.subplots(figsize=(13, 7.6))
+    ax.set_xlim(0, 13)
+    ax.set_ylim(0, 7.6)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    _bloco(ax, (0.1, 3.4, 1.9, 1.0), "Navegador", CORES_T2["externo"])
+    _bloco(ax, (2.8, 3.3, 2.2, 1.2), "Frontend\nReact + nginx", CORES_T2["web"])
+    _bloco(ax, (5.9, 3.3, 2.2, 1.2), "Backend\nFastAPI", CORES_T2["backend"])
+    _bloco(ax, (5.9, 0.4, 2.2, 1.1), "PostgreSQL\nregistro", CORES_T2["dados"])
+    nomes = (
+        ("Pague Menos", 9200),
+        ("Extrafarma", 9201),
+        ("Drogarias Pacheco", 9202),
+        ("Venancio", 9203),
+    )
+    for i, (nome, porta) in enumerate(nomes):
+        y = 6.0 - i * 1.75
+        _bloco(ax, (9.6, y, 3.3, 1.2), f"{nome}\nserviço :{porta}", CORES_T2["servico"])
+        _seta(ax, (8.1, 3.9), (9.6, y + 0.6))
+    _seta(ax, (2.0, 3.9), (2.8, 3.9))
+    _seta(ax, (5.0, 3.9), (5.9, 3.9))
+    _rotulo(ax, (2.4, 4.25), "HTTPS")
+    _rotulo(ax, (5.45, 4.25), "/api")
+    _rotulo(ax, (8.55, 5.35), "REST/JSON")
+    _seta(ax, (7.0, 3.3), (7.0, 1.5), tracejada=True)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(destino, dpi=160, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
+def desenhar_sequencia_t2(destino: Path) -> None:
+    """Desenha a busca com uma farmacia sem responder (diagrama de sequencia)."""
+    fig, ax = plt.subplots(figsize=(13, 12))
+    ax.set_xlim(0, 13)
+    ax.set_ylim(0, 12)
+    ax.axis("off")
+    x = {"U": 0.8, "F": 2.9, "B": 5.2, "S": 8.0, "V": 10.4, "R": 12.2}
+    nomes = {
+        "U": "Usuário",
+        "F": "Frontend",
+        "B": "Backend",
+        "S": "Três farmácias\nsaudáveis",
+        "V": "Venancio\n(sem responder)",
+        "R": "Registro",
+    }
+    for chave, cx in x.items():
+        largura = 2.1 if chave in "SV" else 1.5
+        ax.add_patch(
+            Rectangle((cx - largura / 2, 11.05), largura, 0.8, fc=COR_CASO, ec=COR_LINHA, lw=1.5)
+        )
+        ax.text(cx, 11.45, nomes[chave], ha="center", va="center", fontsize=12, fontweight="bold")
+        ax.plot([cx, cx], [0.3, 11.05], color="#9CA3AF", lw=1, linestyle=(0, (4, 4)), zorder=0)
+
+    def mensagem(de: str, para: str, y: float, texto: str, *, volta: bool = False) -> None:
+        _seta(ax, (x[de], y), (x[para], y), tracejada=volta)
+        ax.text(
+            (x[de] + x[para]) / 2,
+            y + 0.16,
+            texto,
+            ha="center",
+            va="bottom",
+            fontsize=11,
+            zorder=4,
+            bbox={"fc": "white", "ec": "none", "pad": 1.0},
+        )
+
+    def nota(y: float, texto: str) -> None:
+        ax.text(
+            (x["B"] + x["V"]) / 2,
+            y,
+            texto,
+            ha="center",
+            va="center",
+            fontsize=11,
+            zorder=4,
+            bbox={"fc": "#FEF3C7", "ec": "#B45309", "pad": 4.0},
+        )
+
+    mensagem("U", "F", 10.4, "pesquisa “dorflex”")
+    mensagem("F", "B", 9.6, "GET /api/busca")
+    ax.add_patch(Rectangle((4.4, 3.45), 6.9, 5.6, fill=False, ec=COR_LINHA, lw=1.1))
+    ax.text(4.5, 8.8, "par: consultas em paralelo", fontsize=11, fontweight="bold", va="center")
+    mensagem("B", "S", 8.1, "GET /api/produtos")
+    mensagem("S", "B", 7.4, "200 com os produtos", volta=True)
+    mensagem("B", "V", 6.6, "tentativa 1")
+    nota(6.15, "timeout de 2 s")
+    mensagem("B", "V", 5.4, "tentativa 2, após 0,2 s")
+    nota(4.95, "timeout de 2 s")
+    mensagem("B", "V", 4.2, "tentativa 3, após 0,4 s")
+    nota(3.75, "timeout de 2 s")
+    mensagem("B", "R", 2.8, "registra cada consulta e suas tentativas")
+    ax.text(
+        x["B"] + 0.15,
+        2.15,
+        "agrupa por GTIN e ordena",
+        fontsize=11,
+        va="center",
+        bbox={"fc": "white", "ec": COR_LINHA, "pad": 3.0},
+        zorder=4,
+    )
+    mensagem("B", "F", 1.35, "200 “parcial” + produtos", volta=True)
+    mensagem("F", "U", 0.6, "preços e aviso", volta=True)
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(destino, dpi=160, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
+def desenhar_circuit_breaker_t2(destino: Path) -> None:
+    """Desenha os tres estados do Circuit Breaker e as transicoes."""
+    fig, ax = plt.subplots(figsize=(13, 6.4))
+    ax.set_xlim(0, 13)
+    ax.set_ylim(0, 6.4)
+    ax.set_aspect("equal")
+    ax.axis("off")
+    _bloco(ax, (0.6, 3.9, 3.2, 1.5), "Fechado\nchamadas normais", "#DCFCE7")
+    _bloco(ax, (9.2, 3.9, 3.2, 1.5), "Aberto\no serviço não é chamado", "#FEE2E2")
+    _bloco(ax, (4.9, 0.4, 3.2, 1.5), "Meio aberto\numa chamada de teste", "#FEF3C7")
+    _seta(ax, (3.8, 4.65), (9.2, 4.65))
+    _rotulo(ax, (6.5, 4.95), "5 falhas seguidas")
+    _seta(ax, (10.2, 3.9), (8.1, 1.5))
+    _rotulo(ax, (10.0, 2.55), "passados 15 s,\nna próxima busca")
+    _seta(ax, (7.3, 1.9), (9.4, 3.9))
+    _rotulo(ax, (7.6, 2.95), "teste falhou")
+    _seta(ax, (4.9, 1.4), (2.0, 3.9))
+    _rotulo(ax, (2.8, 2.35), "teste com sucesso")
+    _seta(ax, (0.1, 6.0), (1.0, 5.4))
+    ax.text(0.1, 6.15, "início", fontsize=11, style="italic")
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(destino, dpi=160, bbox_inches="tight", facecolor="white")
+    plt.close(fig)
+
+
 def main() -> None:
     """Gera todos os diagramas desenhados por script."""
     raiz = Path(__file__).resolve().parent.parent
@@ -357,6 +552,9 @@ def main() -> None:
     desenhar_casos_de_uso(destino / "casos-de-uso-slide.png", escala_fonte=1.25)
     desenhar_casos_de_uso_t2(destino / "casos-de-uso-t2.png")
     desenhar_arquitetura_t2(destino / "arquitetura-t2.png")
+    desenhar_componentes_t2(destino / "componentes-t2.png")
+    desenhar_sequencia_t2(destino / "sequencia-t2.png")
+    desenhar_circuit_breaker_t2(destino / "circuit-breaker-t2.png")
 
 
 if __name__ == "__main__":
