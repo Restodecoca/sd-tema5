@@ -8,6 +8,7 @@
 | Código-fonte (ramo `trabalho-2`) | <https://github.com/Restodecoca/sd-tema5/tree/trabalho-2> |
 | Documentação técnica | [`entregaveis/documentacao-tecnica.pdf`](entregaveis/documentacao-tecnica.pdf) |
 | Relatório experimental | [`entregaveis/relatorio-experimental.pdf`](entregaveis/relatorio-experimental.pdf) |
+| Slides da apresentação | [`entregaveis/apresentacao.pptx`](entregaveis/apresentacao.pptx) |
 
 Instalação e execução: seção 10 da [documentação técnica](docs/trabalho-2.md).
 

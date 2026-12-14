@@ -262,7 +262,8 @@ def entregaveis() -> list[Flowable]:
         ],
         [
             "5. Apresentação e demonstração prática",
-            "Realizadas pelo grupo com a aplicação publicada",
+            f"Slides em [apresentacao.pptx]({REPOSITORIO}/blob/trabalho-2/entregaveis/apresentacao.pptx); "
+            "demonstração com a aplicação publicada",
         ],
     ]
     t = tabela(linhas, [LARGURA * 0.4, LARGURA * 0.6])
